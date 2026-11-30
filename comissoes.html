@@ -89,6 +89,8 @@ td input[type=text],td input[type=number],td select{width:100%;min-width:70px;pa
   'use strict';
   const r2 = x => { const s = x < 0 ? -1 : 1; return s * Math.round(Math.abs(x) * 100 + 1e-7) / 100; };
   const normTip = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const empKey = e => { const s = normTip(e).replace(/\s+/g, ' '); const m = s.match(/^(\d+)\s*-/); return m ? 'c' + m[1] : s; };
+  const sameEmp = (a, b) => a === b || (!!a && !!b && empKey(a) === empKey(b));
   const unitKey = (emp, bl, ap) => [emp, bl, ap].map((x, i) => { let t = normTip(x).replace(/\s+/g, ' '); if (i === 2) t = t.replace(/^0+(?=\d)/, ''); return t; }).join('|');
 const isNum = x => typeof x === 'number' && isFinite(x);
 
@@ -119,7 +121,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
 
     function paramMatch(v, tipo) {
       const parc = Number(v.parcelamento) || 0;
-      const all = S.params.filter(p => p.comp === v.comp && p.emp === v.emp && parc >= (p.de == null ? 0 : p.de) && parc <= (p.ate == null ? 999999 : p.ate));
+      const all = S.params.filter(p => p.comp === v.comp && sameEmp(p.emp, v.emp) && parc >= (p.de == null ? 0 : p.de) && parc <= (p.ate == null ? 999999 : p.ate));
       const esp = all.filter(p => p.pub && p.pub === tipo);
       return esp.length ? esp : all.filter(p => !p.pub);
     }
@@ -157,14 +159,14 @@ const isNum = x => typeof x === 'number' && isFinite(x);
         const rules = (rulesByComp[v.comp] || []);
         const pool = byComp[v.comp] || [];
         for (const ru of rules) {
-          if (ru.emp && ru.emp !== v.emp) continue;
+          if (ru.emp && !sameEmp(ru.emp, v.emp)) continue;
           if (ru.tip && normTip(ru.tip) !== normTip(v.tip)) continue;
           if (ru.pub && ru.pub !== tipo) continue;
           const n = pool.filter(x =>
             (ru.tip ? normTip(x.v.tip) === normTip(ru.tip) : true) &&
             (ru.pub ? ((x.v.tipo_man === 'Interno' || x.v.tipo_man === 'Imobiliária') ? x.v.tipo_man : tipoOf(x.b)) === ru.pub : true) &&
             (ru.escopo === 'Corretor' ? x.b === benef : true) &&
-            (ru.emp ? x.v.emp === ru.emp : (ru.escopo === 'Empreendimento' ? x.v.emp === v.emp : true))
+            (ru.emp ? sameEmp(x.v.emp, ru.emp) : (ru.escopo === 'Empreendimento' ? sameEmp(x.v.emp, v.emp) : true))
           ).length;
           if (n >= (ru.meta || 0)) prem += ru.tipo === '% do VV Original' ? r2(v.j * ru.valor) : (ru.valor || 0);
         }
@@ -246,7 +248,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
     return { calc, build, benefOf, tipoOf, freeze, r2, isReg };
   }
 
-  const api = { Engine, r2, isNum, unitKey };
+  const api = { Engine, r2, isNum, unitKey, sameEmp };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -529,7 +531,7 @@ function tabVendas() {
     prev = `<h3>Conferência antes de gravar</h3>
     <div class="row small"><span class="pill ok">${pv.items.filter(i => !i.flags.length).length} sem aviso</span><span class="pill warn">${pv.items.filter(i => i.flags.length).length} com aviso (desmarcadas por segurança)</span>${pv.novosCorr.length ? `<span class="pill warn">${pv.novosCorr.length} corretor(es) novo(s)</span>` : ''}${pv.semParam.length ? `<span class="pill warn">${pv.semParam.length} empreendimento(s) sem parâmetro em ${compLabel(S.comp)}</span>` : ''}</div>
     ${pv.novosCorr.length ? `<p class="small">Corretores novos (serão cadastrados sem tipo; defina em Cadastros): ${pv.novosCorr.map(esc).join(', ')}</p>` : ''}
-    ${pv.semParam.length ? `<p class="small">Sem parâmetro neste mês: ${pv.semParam.map(esc).join('; ')}. Cadastre em Parâmetros, senão a comissão ficará como "VERIFICAR".</p>` : ''}
+    ${pv.semParam.length ? `<p class="small">Sem parâmetro neste mês: ${pv.semParam.map(esc).join('; ')}. ${pv.parN ? `Em Parâmetros de ${compLabel(S.comp)} existem linhas para: ${pv.parNomes.map(esc).join('; ')}. Se o nome do empreendimento está diferente, corrija-o na linha do parâmetro.` : `Não há nenhuma linha em Parâmetros de ${compLabel(S.comp)}. Confira se o mês selecionado no topo é o mesmo em que você cadastrou.`} Sem parâmetro a comissão fica como "VERIFICAR".</p>` : ''}
     <div class="tbl" style="max-height:420px"><table><thead><tr><th>Gravar</th><th>PV</th><th>Empreendimento</th><th>QD/LOTE ou BLOCO/UNID.</th><th>Cliente</th><th>CPF</th><th class="n">VV Original</th><th>Corretor</th><th>Parc.</th><th>Avisos</th></tr></thead><tbody>
     ${pv.items.map((i, k) => `<tr><td><input type="checkbox" data-chg="selV" data-k="${k}" ${i.sel ? 'checked' : ''} aria-label="Gravar PV ${esc(i.pv)}"></td><td>${esc(i.pv)}</td><td>${esc(i.emp)}</td><td>${esc(unidTxt(i))}</td><td>${esc(i.cliente)}</td><td>${esc(i.cpf)}</td><td class="n">${num(i.j)}</td><td>${esc(i.corretor)}</td><td>${esc(i.parc)}</td><td>${i.flags.map(f => `<span class="pill warn">${esc(f)}</span>`).join(' ')}</td></tr>`).join('')}
     </tbody></table></div>
@@ -570,9 +572,10 @@ function analisarVendas() {
     it.sel = !it.flags.length; items.push(it);
   });
   const novosCorr = [...new Set(items.map(i => i.corretor).filter(c => c && !corrKnown.has(c)))];
-  const empsComParam = new Set(S.params.filter(p => p.comp === S.comp).map(p => p.emp));
-  const semParam = [...new Set(items.map(i => i.emp).filter(e => e && !empsComParam.has(e)))];
-  S.prevV = { items, novosCorr, semParam };
+  const parM = S.params.filter(p => p.comp === S.comp);
+  const semParam = [...new Set(items.map(i => i.emp).filter(e => e && !parM.some(p => Calc.sameEmp(p.emp, e))))];
+  const parNomes = [...new Set(parM.map(p => p.emp))];
+  S.prevV = { items, novosCorr, semParam, parNomes, parN: parM.length };
   S.flash = items.length ? { t: 'ok', m: `${items.length} linha(s) lidas${ign ? `, ${ign} ignorada(s) (título ou linha sem PV)` : ''}. Confira os avisos antes de gravar.` } : { t: 'err', m: 'Não encontrei linhas com PV numérico. Confira se colou as colunas A a O.' };
 }
 async function gravarVendas() {

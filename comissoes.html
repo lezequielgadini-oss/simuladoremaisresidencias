@@ -144,7 +144,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       const ato = isNum(atoPct) ? r2(com * atoPct) : 0;
       const ret = r2(com - ato);
       let pctnr;
-      if (reg === 'Não') pctnr = one ? (Pc[0].pctnr == null ? 0 : Pc[0].pctnr) : 'VERIFICAR';
+      if (reg === 'Não') pctnr = isNum(v.s_pnr) ? v.s_pnr : (one ? (Pc[0].pctnr == null ? 0 : Pc[0].pctnr) : 'VERIFICAR');
       else pctnr = 1;
       const agora = cancel ? 0 : (reg === 'Não' ? (isNum(pctnr) ? r2(ato * pctnr) : 0) : ato);
       const pend = cancel ? 0 : r2(ato - agora);
@@ -692,17 +692,18 @@ function tabBase() {
     return [x.v.pv, x.v.cliente, x.v.cpf, x.v.corretor, x.c.benef, x.v.emp].join(' ').toLowerCase().includes(q);
   });
   if (f.sk) {
-    const acc = { pv: x => +x.v.pv || 0, comp: x => x.v.comp, emp: x => x.v.emp, tip: x => x.v.tip, cliente: x => x.v.cliente, cpf: x => x.v.cpf, corretor: x => x.v.corretor, imob: x => x.v.imobiliaria, tipo: x => x.c.tipo, reg: x => x.c.reg, j: x => x.v.j, pct: x => x.c.pct, com: x => x.c.com, ato: x => x.c.atoPct, agora: x => x.c.agora, pend: x => x.c.pend, prem: x => x.c.prem, alerta: x => x.c.alerta, sit: x => x.v.sit }[f.sk];
+    const acc = { pv: x => +x.v.pv || 0, comp: x => x.v.comp, emp: x => x.v.emp, tip: x => x.v.tip, cliente: x => x.v.cliente, cpf: x => x.v.cpf, corretor: x => x.v.corretor, imob: x => x.v.imobiliaria, tipo: x => x.c.tipo, reg: x => x.c.reg, j: x => x.v.j, pct: x => x.c.pct, com: x => x.c.com, ato: x => x.c.atoPct, pnr: x => x.c.pctnr, agora: x => x.c.agora, pend: x => x.c.pend, prem: x => x.c.prem, alerta: x => x.c.alerta, sit: x => x.v.sit }[f.sk];
     if (acc) items.sort((p, q2) => { let u = acc(p), w = acc(q2); const un = u == null || u === '', wn = w == null || w === ''; if (un || wn) return un && wn ? 0 : un ? 1 : -1; const nu = typeof u === 'number', nw = typeof w === 'number'; if (nu !== nw) return nu ? -1 : 1; const r = nu ? u - w : String(u).localeCompare(String(w), 'pt-BR', { numeric: true }); return r * f.sd; });
   }
   const show = items.slice(0, f.lim);
   const closedRow = v => !!v.fechado_em && v.origem !== 'Histórico';
+  const manIn = (v, f, calc, lock) => { const man = typeof v[f] === 'number'; const txt = typeof calc === 'number' ? String(+(calc * 100).toFixed(4)).replace('.', ',') : String(calc == null ? '' : calc); return `<input type="text" inputmode="decimal" data-chg="venda" data-id="${v.id}" data-f="${f}" value="${man ? String(+(v[f] * 100).toFixed(4)).replace('.', ',') : ''}" placeholder="${esc(txt)}" title="${man ? 'Percentual informado manualmente. Apague para voltar ao automático.' : 'Automático. Digite um percentual (ex.: 2,5) para informar manualmente.'}" ${lock ? 'disabled' : ''} style="width:64px;text-align:right${man ? ';border-color:#7a2fb3;background:#f6eefc' : ''}">`; };
   const rowHtml = ({ v, c }) => {
     const lock = closedRow(v);
     const al = c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : '';
     return `<tr><td>${esc(v.pv)}</td><td>${compLabel(v.comp)}</td><td>${esc(v.emp)}</td><td>${esc(v.tip || '')}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td>
     <td><input type="text" data-chg="venda" data-id="${v.id}" data-f="imobiliaria" value="${esc(v.imobiliaria || '')}" ${lock ? 'disabled' : ''} style="width:170px" placeholder="${c.alerta === 'Informar imobiliária' ? 'Informar' : ''}"></td>
-    <td>${esc(c.tipo)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${typeof c.pct === 'number' ? pc(c.pct) : esc(c.pct)}</td><td class="n">${num(c.com)}</td><td class="n">${typeof c.atoPct === 'number' ? pc(c.atoPct, 0) : esc(c.atoPct)}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.prem)}</td><td>${al}</td>
+    <td>${esc(c.tipo)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.prem)}</td><td>${al}</td>
     <td><select data-chg="venda" data-id="${v.id}" data-f="sit" ${lock ? 'disabled' : ''}>${['Ativo', 'Cancelado'].map(s => `<option ${v.sit === s ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`;
   };
   const arr = k => f.sk === k ? (f.sd > 0 ? ' ▲' : ' ▼') : '';
@@ -712,9 +713,9 @@ function tabBase() {
       <input type="text" id="bq" data-inp="bq" placeholder="Buscar PV, cliente, CPF, corretor…" value="${esc(f.q)}" style="width:240px">
       <label><input type="checkbox" data-chg="bf" data-f="soPend" ${f.soPend ? 'checked' : ''}> Só com alerta</label>
       <span class="muted small">${items.length} linha(s)</span></div>
-    <p class="muted small">Informe a imobiliária para os corretores que exigem (JOSÉ EDUARDO CORTEZ e JOSÉ ANTONIO GOMES). Marque Cancelado para uma venda sair do cálculo. Linhas de meses fechados ficam travadas.</p>
-    <div class="tbl" style="max-height:640px"><table><thead><tr><th data-act="ordBase" data-v="pv" style="cursor:pointer">PV${arr('pv')}</th><th data-act="ordBase" data-v="comp" style="cursor:pointer">Comp.${arr('comp')}</th><th data-act="ordBase" data-v="emp" style="cursor:pointer">Empreendimento${arr('emp')}</th><th data-act="ordBase" data-v="tip" style="cursor:pointer">Tipologia${arr('tip')}</th><th data-act="ordBase" data-v="cliente" style="cursor:pointer">Cliente${arr('cliente')}</th><th data-act="ordBase" data-v="cpf" style="cursor:pointer">CPF${arr('cpf')}</th><th data-act="ordBase" data-v="corretor" style="cursor:pointer">Corretor${arr('corretor')}</th><th data-act="ordBase" data-v="imob" style="cursor:pointer">Imobiliária${arr('imob')}</th><th data-act="ordBase" data-v="tipo" style="cursor:pointer">Tipo${arr('tipo')}</th><th data-act="ordBase" data-v="reg" style="cursor:pointer">Registro${arr('reg')}</th><th class="n" data-act="ordBase" data-v="j" style="cursor:pointer">VV Original${arr('j')}</th><th class="n" data-act="ordBase" data-v="pct" style="cursor:pointer">% com.${arr('pct')}</th><th class="n" data-act="ordBase" data-v="com" style="cursor:pointer">Comissão${arr('com')}</th><th class="n" data-act="ordBase" data-v="ato" style="cursor:pointer">% ato${arr('ato')}</th><th class="n" data-act="ordBase" data-v="agora" style="cursor:pointer">A pagar agora${arr('agora')}</th><th class="n" data-act="ordBase" data-v="pend" style="cursor:pointer">Pendente${arr('pend')}</th><th class="n" data-act="ordBase" data-v="prem" style="cursor:pointer">Prêmio${arr('prem')}</th><th data-act="ordBase" data-v="alerta" style="cursor:pointer">Alerta${arr('alerta')}</th><th data-act="ordBase" data-v="sit" style="cursor:pointer">Situação${arr('sit')}</th></tr></thead><tbody>
-    ${show.map(rowHtml).join('') || '<tr><td colspan="19" class="muted">Nada para mostrar.</td></tr>'}</tbody></table></div>
+    <p class="muted small">Informe a imobiliária para os corretores que exigem (JOSÉ EDUARDO CORTEZ e JOSÉ ANTONIO GOMES). Marque Cancelado para uma venda sair do cálculo. Nas colunas % com., % ato e % s/ registro, digite um percentual (ex.: 2,5) para sobrepor o automático, útil quando a venda é de outro mês ou não há parâmetro; apague para voltar ao automático. Linhas de meses fechados ficam travadas.</p>
+    <div class="tbl" style="max-height:640px"><table><thead><tr><th data-act="ordBase" data-v="pv" style="cursor:pointer">PV${arr('pv')}</th><th data-act="ordBase" data-v="comp" style="cursor:pointer">Comp.${arr('comp')}</th><th data-act="ordBase" data-v="emp" style="cursor:pointer">Empreendimento${arr('emp')}</th><th data-act="ordBase" data-v="tip" style="cursor:pointer">Tipologia${arr('tip')}</th><th data-act="ordBase" data-v="cliente" style="cursor:pointer">Cliente${arr('cliente')}</th><th data-act="ordBase" data-v="cpf" style="cursor:pointer">CPF${arr('cpf')}</th><th data-act="ordBase" data-v="corretor" style="cursor:pointer">Corretor${arr('corretor')}</th><th data-act="ordBase" data-v="imob" style="cursor:pointer">Imobiliária${arr('imob')}</th><th data-act="ordBase" data-v="tipo" style="cursor:pointer">Tipo${arr('tipo')}</th><th data-act="ordBase" data-v="reg" style="cursor:pointer">Registro${arr('reg')}</th><th class="n" data-act="ordBase" data-v="j" style="cursor:pointer">VV Original${arr('j')}</th><th class="n" data-act="ordBase" data-v="pct" style="cursor:pointer">% com.${arr('pct')}</th><th class="n" data-act="ordBase" data-v="com" style="cursor:pointer">Comissão${arr('com')}</th><th class="n" data-act="ordBase" data-v="ato" style="cursor:pointer">% ato${arr('ato')}</th><th class="n" data-act="ordBase" data-v="pnr" style="cursor:pointer">% s/ registro${arr('pnr')}</th><th class="n" data-act="ordBase" data-v="agora" style="cursor:pointer">A pagar agora${arr('agora')}</th><th class="n" data-act="ordBase" data-v="pend" style="cursor:pointer">Pendente${arr('pend')}</th><th class="n" data-act="ordBase" data-v="prem" style="cursor:pointer">Prêmio${arr('prem')}</th><th data-act="ordBase" data-v="alerta" style="cursor:pointer">Alerta${arr('alerta')}</th><th data-act="ordBase" data-v="sit" style="cursor:pointer">Situação${arr('sit')}</th></tr></thead><tbody>
+    ${show.map(rowHtml).join('') || '<tr><td colspan="20" class="muted">Nada para mostrar.</td></tr>'}</tbody></table></div>
     ${items.length > show.length ? `<div style="margin-top:8px"><button class="btn" data-act="maisBase">Mostrar mais (${items.length - show.length} restantes)</button></div>` : ''}</div>`;
 }
 
@@ -878,8 +879,14 @@ document.addEventListener('change', async e => {
   else if (d.chg === 'bf') { S.baseFilter[d.f] = d.f === 'soPend' ? t.checked : t.value; render(); }
   else if (d.chg === 'venda') {
     const v = S.vendas.find(x => x.id === +d.id); if (!v) return;
-    const val = d.f === 'imobiliaria' ? t.value.trim() : t.value;
-    await mut('Salvando…', () => { v[d.f] = val === '' ? null : val; }, ['vendas:' + v.comp]);
+    if (['s_pct', 's_ato', 's_pnr'].includes(d.f)) {
+      const raw = t.value.trim(); const n = raw === '' ? null : pNum(raw);
+      if (raw !== '' && (n == null || isNaN(n) || n < 0 || n > 100)) { S.flash = { t: 'err', m: 'Percentual inválido. Digite um número entre 0 e 100 (ex.: 2,5).' }; render(); return; }
+      await mut('Salvando…', () => { v[d.f] = n == null ? null : n / 100; }, ['vendas:' + v.comp]);
+    } else {
+      const val = d.f === 'imobiliaria' ? t.value.trim() : t.value;
+      await mut('Salvando…', () => { v[d.f] = val === '' ? null : val; }, ['vendas:' + v.comp]);
+    }
   }
   else if (d.chg === 'param') {
     let val = t.value; const f = d.f; const p = S.params.find(x => x.id === +d.id); if (!p) return;

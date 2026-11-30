@@ -106,6 +106,12 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       return (c && c.nome_padrao) || v.corretor || '';
     };
     const tipoOf = b => { const c = corrByPad[b] || corrByNome[b]; return (c && c.tipo) || 'A CADASTRAR'; };
+    const tipoVenda = (v, benef) => {
+      if (v.tipo_man === 'Interno' || v.tipo_man === 'Imobiliária') return v.tipo_man;
+      const t = tipoOf(benef);
+      if (t === 'A CADASTRAR' && v.imobiliaria && v.imobiliaria.trim()) return 'Imobiliária';
+      return t;
+    };
     const exigeImob = v => { const c = corrByNome[v.corretor] || corrByPad[v.corretor]; return !!(c && c.exige); };
 
     // vendas ativas por competencia, com beneficiario
@@ -129,7 +135,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
     function live(v) {
       const cancel = v.sit === 'Cancelado';
       const benef = benefOf(v);
-      const tipo = (v.tipo_man === 'Interno' || v.tipo_man === 'Imobiliária') ? v.tipo_man : tipoOf(benef);
+      const tipo = tipoVenda(v, benef);
       const Pm = paramMatch(v, tipo);
       const Pc = Pm.filter(p => p.pct != null);
       const one = Pc.length === 1;
@@ -164,7 +170,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
           if (ru.pub && ru.pub !== tipo) continue;
           const n = pool.filter(x =>
             (ru.tip ? normTip(x.v.tip) === normTip(ru.tip) : true) &&
-            (ru.pub ? ((x.v.tipo_man === 'Interno' || x.v.tipo_man === 'Imobiliária') ? x.v.tipo_man : tipoOf(x.b)) === ru.pub : true) &&
+            (ru.pub ? tipoVenda(x.v, x.b) === ru.pub : true) &&
             (ru.escopo === 'Corretor' ? x.b === benef : true) &&
             (ru.emp ? sameEmp(x.v.emp, ru.emp) : (ru.escopo === 'Empreendimento' ? sameEmp(x.v.emp, v.emp) : true))
           ).length;
@@ -208,7 +214,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       ).map(v => ({ v, c: calc(v) })).filter(x => x.c.pend > 0 || x.c.coordP > 0 || x.c.dirP > 0);
 
       const by = new Map();
-      const gk = x => (x.v.tipo_man === 'Interno' || x.v.tipo_man === 'Imobiliária') && x.v.tipo_man !== tipoOf(x.c.benef) ? x.c.benef + '|' + x.v.tipo_man : x.c.benef;
+      const gk = x => x.c.tipo !== tipoOf(x.c.benef) && x.c.tipo !== 'A CADASTRAR' ? x.c.benef + '|' + x.c.tipo : x.c.benef;
       const get = (b, t, k0) => { const k = k0 || b; if (!by.has(k)) by.set(k, { key: k, benef: b, tipo: t, n: 0, vv: 0, com: 0, ato: 0, ret: 0, agora: 0, pend: 0, pendReg: 0, prem: 0, total: 0, rows: [], carry: [] }); return by.get(k); };
       const tot = { n: 0, vv: 0, com: 0, ato: 0, ret: 0, agora: 0, pend: 0, pendReg: 0, prem: 0, total: 0, vvAtivo: 0, alertas: {} };
       rows.forEach(x => {

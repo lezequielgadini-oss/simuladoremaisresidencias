@@ -502,6 +502,7 @@ function painel() {
 /* ---------- IMPORTAR VENDAS ---------- */
 function tabVendas() {
   const closed = !!S.fech[S.comp];
+  const nImp = closed ? 0 : S.vendas.filter(v => v.comp === S.comp && v.origem === 'Importação' && !v.fechado_em).length;
   const pv = S.prevV;
   let prev = '';
   if (pv) {
@@ -520,7 +521,8 @@ function tabVendas() {
     <p class="muted small">Copie no Excel as colunas A a O do relatório (Empreendimento, BL, AP, PV, Dt. PV, Status PV, Cliente, VV Original, VV, Valor Prazo, Dt. Efetiv, Corretor, Parcelamento, Tipologia e CPF na última coluna), com ou sem a linha de título, e cole abaixo.</p>
     <textarea id="pasteV" data-inp="pasteV" placeholder="Cole aqui" ${closed ? 'disabled' : ''}>${esc(S.pasteV)}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn primary" data-act="analisarVendas" ${closed ? 'disabled' : ''}>Analisar</button><span class="muted small">Nada é gravado nesta etapa.</span></div>
-    ${prev}</div>`;
+    ${prev}</div>
+  ${nImp ? `<div class="card"><h2>Corrigir a importação de ${compLabel(S.comp)}</h2><p class="muted small">Apaga as ${nImp} venda(s) importadas neste mês (com as imobiliárias e marcações de cancelamento que você informou nelas) para você colar o relatório corrigido. Só funciona em mês aberto. Prêmios, parâmetros e registros não são afetados.</p><button class="btn danger" data-act="apagarMes">Apagar vendas importadas de ${compLabel(S.comp)}</button></div>` : ''}`;
 }
 function analisarVendas() {
   const data = parseTSV(S.pasteV);
@@ -910,6 +912,7 @@ document.addEventListener('click', async e => {
     case 'restaurar': await restaurar(); break;
     case 'sair': if (window.__supa) { await window.__supa.auth.signOut(); location.href = 'index.html'; } break;
     case 'analisarVendas': analisarVendas(); render(); break;
+    case 'apagarMes': { const n = S.vendas.filter(v => v.comp === S.comp && v.origem === 'Importação' && !v.fechado_em).length; if (S.fech[S.comp] || !n) break; if (!confirm(`Apagar ${n} venda(s) importadas de ${compLabel(S.comp)}? Isso não pode ser desfeito (depois você cola o relatório corrigido).`)) break; const M = S.comp; const ok = await mut('Apagando…', () => { S.vendas = S.vendas.filter(v => !(v.comp === M && v.origem === 'Importação' && !v.fechado_em)); }, ['vendas:' + M]); if (ok) { S.flash = { t: 'ok', m: `${n} venda(s) de ${compLabel(M)} apagadas. Cole o relatório corrigido e grave de novo.` }; render(); } break; }
     case 'limparVendas': S.prevV = null; S.pasteV = ''; render(); break;
     case 'gravarVendas': await gravarVendas(); break;
     case 'analisarRegs': analisarRegs(); render(); break;

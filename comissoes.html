@@ -708,7 +708,7 @@ function tabBase() {
   const rowHtml = ({ v, c }) => {
     const lock = closedRow(v);
     const al = c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : '';
-    return `<tr><td>${esc(v.pv)}</td><td>${compLabel(v.comp)}</td><td>${esc(v.emp)}</td><td>${esc(v.tip || '')}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td>
+    return `<tr><td>${lock ? '' : `<button class="btn sm" data-act="editVenda" data-v="${v.id}">Editar</button>`}</td><td>${esc(v.pv)}</td><td>${compLabel(v.comp)}</td><td>${esc(v.emp)}</td><td>${esc(v.tip || '')}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td>
     <td><input type="text" data-chg="venda" data-id="${v.id}" data-f="imobiliaria" value="${esc(v.imobiliaria || '')}" ${lock ? 'disabled' : ''} style="width:170px" placeholder="${c.alerta === 'Informar imobiliária' ? 'Informar' : ''}"></td>
     <td>${esc(c.tipo)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.prem)}</td><td>${al}</td>
     <td><select data-chg="venda" data-id="${v.id}" data-f="sit" ${lock ? 'disabled' : ''}>${['Ativo', 'Cancelado'].map(s => `<option ${v.sit === s ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`;
@@ -721,8 +721,8 @@ function tabBase() {
       <label><input type="checkbox" data-chg="bf" data-f="soPend" ${f.soPend ? 'checked' : ''}> Só com alerta</label>
       <span class="muted small">${items.length} linha(s)</span></div>
     <p class="muted small">Informe a imobiliária para os corretores que exigem (JOSÉ EDUARDO CORTEZ e JOSÉ ANTONIO GOMES). Marque Cancelado para uma venda sair do cálculo. Nas colunas % com., % ato e % s/ registro, digite um percentual (ex.: 2,5) para sobrepor o automático, útil quando a venda é de outro mês ou não há parâmetro; apague para voltar ao automático. Linhas de meses fechados ficam travadas.</p>
-    <div class="tbl" style="max-height:640px"><table><thead><tr><th data-act="ordBase" data-v="pv" style="cursor:pointer">PV${arr('pv')}</th><th data-act="ordBase" data-v="comp" style="cursor:pointer">Comp.${arr('comp')}</th><th data-act="ordBase" data-v="emp" style="cursor:pointer">Empreendimento${arr('emp')}</th><th data-act="ordBase" data-v="tip" style="cursor:pointer">Tipologia${arr('tip')}</th><th data-act="ordBase" data-v="cliente" style="cursor:pointer">Cliente${arr('cliente')}</th><th data-act="ordBase" data-v="cpf" style="cursor:pointer">CPF${arr('cpf')}</th><th data-act="ordBase" data-v="corretor" style="cursor:pointer">Corretor${arr('corretor')}</th><th data-act="ordBase" data-v="imob" style="cursor:pointer">Imobiliária${arr('imob')}</th><th data-act="ordBase" data-v="tipo" style="cursor:pointer">Tipo${arr('tipo')}</th><th data-act="ordBase" data-v="reg" style="cursor:pointer">Registro${arr('reg')}</th><th class="n" data-act="ordBase" data-v="j" style="cursor:pointer">VV Original${arr('j')}</th><th class="n" data-act="ordBase" data-v="pct" style="cursor:pointer">% com.${arr('pct')}</th><th class="n" data-act="ordBase" data-v="com" style="cursor:pointer">Comissão${arr('com')}</th><th class="n" data-act="ordBase" data-v="ato" style="cursor:pointer">% ato${arr('ato')}</th><th class="n" data-act="ordBase" data-v="pnr" style="cursor:pointer">% s/ registro${arr('pnr')}</th><th class="n" data-act="ordBase" data-v="agora" style="cursor:pointer">A pagar agora${arr('agora')}</th><th class="n" data-act="ordBase" data-v="pend" style="cursor:pointer">Pendente${arr('pend')}</th><th class="n" data-act="ordBase" data-v="prem" style="cursor:pointer">Prêmio${arr('prem')}</th><th data-act="ordBase" data-v="alerta" style="cursor:pointer">Alerta${arr('alerta')}</th><th data-act="ordBase" data-v="sit" style="cursor:pointer">Situação${arr('sit')}</th></tr></thead><tbody>
-    ${show.map(rowHtml).join('') || '<tr><td colspan="20" class="muted">Nada para mostrar.</td></tr>'}</tbody></table></div>
+    <div class="tbl" style="max-height:640px"><table><thead><tr><th data-act="noop"></th><th data-act="ordBase" data-v="pv" style="cursor:pointer">PV${arr('pv')}</th><th data-act="ordBase" data-v="comp" style="cursor:pointer">Comp.${arr('comp')}</th><th data-act="ordBase" data-v="emp" style="cursor:pointer">Empreendimento${arr('emp')}</th><th data-act="ordBase" data-v="tip" style="cursor:pointer">Tipologia${arr('tip')}</th><th data-act="ordBase" data-v="cliente" style="cursor:pointer">Cliente${arr('cliente')}</th><th data-act="ordBase" data-v="cpf" style="cursor:pointer">CPF${arr('cpf')}</th><th data-act="ordBase" data-v="corretor" style="cursor:pointer">Corretor${arr('corretor')}</th><th data-act="ordBase" data-v="imob" style="cursor:pointer">Imobiliária${arr('imob')}</th><th data-act="ordBase" data-v="tipo" style="cursor:pointer">Tipo${arr('tipo')}</th><th data-act="ordBase" data-v="reg" style="cursor:pointer">Registro${arr('reg')}</th><th class="n" data-act="ordBase" data-v="j" style="cursor:pointer">VV Original${arr('j')}</th><th class="n" data-act="ordBase" data-v="pct" style="cursor:pointer">% com.${arr('pct')}</th><th class="n" data-act="ordBase" data-v="com" style="cursor:pointer">Comissão${arr('com')}</th><th class="n" data-act="ordBase" data-v="ato" style="cursor:pointer">% ato${arr('ato')}</th><th class="n" data-act="ordBase" data-v="pnr" style="cursor:pointer">% s/ registro${arr('pnr')}</th><th class="n" data-act="ordBase" data-v="agora" style="cursor:pointer">A pagar agora${arr('agora')}</th><th class="n" data-act="ordBase" data-v="pend" style="cursor:pointer">Pendente${arr('pend')}</th><th class="n" data-act="ordBase" data-v="prem" style="cursor:pointer">Prêmio${arr('prem')}</th><th data-act="ordBase" data-v="alerta" style="cursor:pointer">Alerta${arr('alerta')}</th><th data-act="ordBase" data-v="sit" style="cursor:pointer">Situação${arr('sit')}</th></tr></thead><tbody>
+    ${show.map(rowHtml).join('') || '<tr><td colspan="21" class="muted">Nada para mostrar.</td></tr>'}</tbody></table></div>
     ${items.length > show.length ? `<div style="margin-top:8px"><button class="btn" data-act="maisBase">Mostrar mais (${items.length - show.length} restantes)</button></div>` : ''}</div>`;
 }
 
@@ -956,6 +956,42 @@ document.addEventListener('click', async e => {
         S.vendas.push({ id: nid(), comp: M, origem: 'Manual', emp, bl: g('mvBl'), ap: g('mvAp'), pv, dt_pv: null, status: 'F', cliente: g('mvCli'), j: vv, vv, vp: null, dt_ef: null, corretor: cor, parcelamento: g('mvPar'), tip: g('mvTip') || null, cpf: fmtCpf(g('mvCpf')) || null, imobiliaria: null, sit: 'Ativo', cr: null, s_pct: null, s_ato: null, s_prem: null, fechado_em: null, pag_em: null, fechado: null });
       }, ['corr', 'vendas:' + M]);
       if (ok) { S.flash = { t: 'ok', m: `Venda ${esc(pv)} lançada em ${compLabel(M)}. Na aba Base, informe a imobiliária (se for o caso) e os percentuais manuais.` }; S.tab = 'base'; S.baseFilter.q = pv; render(); }
+      break; }
+    case 'editVenda': {
+      const v0 = S.vendas.find(x => String(x.id) === String(v)); if (!v0 || (v0.fechado_em && v0.origem !== 'Histórico')) break;
+      const pcv = x => typeof x === 'number' ? String(+(x * 100).toFixed(4)).replace('.', ',') : '';
+      const f = (id, lab, val, w) => `<label style="display:block;font-size:12px;color:var(--muted)">${lab}<input type="text" id="${id}" value="${esc(val == null ? '' : String(val))}" style="width:${w || '100%'};display:block"></label>`;
+      S.modal = `<h2 style="margin-top:0">Editar venda PV ${esc(v0.pv)} (${compLabel(v0.comp)})</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        ${f('evPv', 'PV', v0.pv)}${f('evEmp', 'Empreendimento', v0.emp)}${f('evBl', 'BL', v0.bl)}${f('evAp', 'AP', v0.ap)}
+        ${f('evCli', 'Cliente', v0.cliente)}${f('evCpf', 'CPF', v0.cpf || '')}${f('evCor', 'Corretor', v0.corretor)}${f('evImob', 'Imobiliária', v0.imobiliaria || '')}
+        ${f('evVv', 'VV Original (R$)', typeof v0.j === 'number' ? v0.j.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '')}${f('evPar', 'Parcelas', v0.parcelamento)}${f('evTip', 'Tipologia', v0.tip || '')}<span></span>
+        ${f('evPct', '% comissão manual (vazio = automático)', pcv(v0.s_pct))}${f('evAto', '% no ato manual (vazio = automático)', pcv(v0.s_ato))}
+        ${f('evPnr', '% pago sem registro manual (vazio = automático)', pcv(v0.s_pnr))}${f('evPrem', 'Premiação manual R$ (vazio = automático)', typeof v0.s_prem === 'number' ? String(v0.s_prem).replace('.', ',') : '')}
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn primary" data-act="salvarVenda" data-v="${v0.id}">Salvar</button><button class="btn" data-act="modalOff">Cancelar</button><button class="btn danger" data-act="excluirVenda" data-v="${v0.id}" style="margin-left:auto">Excluir venda</button></div>`;
+      render(); break; }
+    case 'salvarVenda': {
+      const v0 = S.vendas.find(x => String(x.id) === String(v)); if (!v0) break;
+      const g = id => String((document.getElementById(id) || {}).value || '').replace(/\s+/g, ' ').trim();
+      const pn = id => { const s = g(id); if (s === '') return { ok: true, v: null }; const n = pNum(s); return (n == null || isNaN(n) || n < 0) ? { ok: false } : { ok: true, v: n }; };
+      const pv = g('evPv'), cor = g('evCor'), vv = parseNum(g('evVv'));
+      const pct = pn('evPct'), ato = pn('evAto'), pnr = pn('evPnr'), prem = pn('evPrem');
+      if (!/^\d+$/.test(pv) || !g('evEmp') || !cor || !vv || vv <= 0) { S.flash = { t: 'err', m: 'PV (número), Empreendimento, Corretor e VV Original são obrigatórios.' }; S.modal = null; render(); break; }
+      if (![pct, ato, pnr, prem].every(x => x.ok) || [pct, ato, pnr].some(x => x.v != null && x.v > 100)) { S.flash = { t: 'err', m: 'Percentual ou valor inválido. Use números (ex.: 2,5). Percentuais vão de 0 a 100.' }; S.modal = null; render(); break; }
+      S.modal = null;
+      const ok = await mut('Salvando venda…', () => {
+        if (!S.corr.some(x => x.nome === cor)) { S.corr.push({ nome: cor, nome_padrao: cor, tipo: null, exige: false }); S.corr.sort((p, q) => p.nome.localeCompare(q.nome)); }
+        Object.assign(v0, { pv, emp: empCanon(g('evEmp')), bl: g('evBl'), ap: g('evAp'), cliente: g('evCli'), cpf: fmtCpf(g('evCpf')) || null, corretor: cor, imobiliaria: g('evImob') || null, j: vv, vv: v0.origem === 'Manual' ? vv : v0.vv, parcelamento: g('evPar'), tip: g('evTip') || null, s_pct: pct.v == null ? null : pct.v / 100, s_ato: ato.v == null ? null : ato.v / 100, s_pnr: pnr.v == null ? null : pnr.v / 100, s_prem: prem.v });
+      }, ['corr', 'vendas:' + v0.comp]);
+      if (ok) { S.flash = { t: 'ok', m: `Venda ${esc(pv)} atualizada.` }; render(); }
+      break; }
+    case 'excluirVenda': {
+      const v0 = S.vendas.find(x => String(x.id) === String(v)); if (!v0 || (v0.fechado_em && v0.origem !== 'Histórico')) break;
+      if (!confirm(`Excluir a venda PV ${v0.pv}? Isso não pode ser desfeito.`)) break;
+      S.modal = null;
+      const ok = await mut('Excluindo…', () => { S.vendas = S.vendas.filter(x => x.id !== v0.id); }, ['vendas:' + v0.comp]);
+      if (ok) { S.flash = { t: 'ok', m: `Venda ${esc(v0.pv)} excluída.` }; render(); }
       break; }
     case 'limparVendas': S.prevV = null; S.pasteV = ''; render(); break;
     case 'gravarVendas': await gravarVendas(); break;

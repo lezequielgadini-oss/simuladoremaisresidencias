@@ -448,7 +448,7 @@ function render() {
       <select id="selComp" data-chg="comp">${opts}</select>
       <span class="pill ${closed ? 'ok' : 'warn'}">${closed ? (isHist(S.comp) ? 'Fechado (histórico)' : 'Fechado') : 'Aberto'}</span></div>
     <div class="grow"></div>
-    <button class="btn" data-act="recarregar">Recarregar dados</button><button class="btn" data-act="sair">Sair</button>
+    <button class="btn" data-act="recalcular">Recalcular comissões</button><button class="btn" data-act="recarregar">Recarregar dados</button><button class="btn" data-act="sair">Sair</button>
   </div>
   ${S.can ? '' : '<div class="msg warn" style="margin:8px 16px 0"><div>Você está em modo consulta: pode ver e baixar relatórios, mas não grava alterações.</div></div>'}
   <nav>${TABS.map(([k, n]) => `<button data-act="tab" data-v="${k}" ${S.tab === k ? 'aria-current="true"' : ''}>${n}</button>`).join('')}</nav>
@@ -515,6 +515,7 @@ function tabVendas() {
     const L = S.vendas.filter(v => v.comp === S.comp).map(v => ({ v, c: ENG.calc(v) }));
     const sumAg = L.reduce((s, x) => s + (x.v.sit === 'Cancelado' ? 0 : x.c.agora), 0);
     return `<div class="card"><h2>Vendas importadas em ${compLabel(S.comp)} (${L.length})</h2><p class="muted small">Confira o que foi gravado e ajuste aqui. Digite um percentual nos campos de % (ex.: 2,5) para sobrepor o automático; apague para voltar ao automático. O botão Editar abre todos os campos da venda. Clique no título de uma coluna para ordenar.</p>
+    <div class="row" style="margin-bottom:8px"><button class="btn primary" data-act="recalcular">Recalcular comissões de ${compLabel(S.comp)}</button></div>
     <div class="tbl" style="max-height:560px"><table><thead><tr><th data-act="noop"></th><th>PV</th><th>Empreendimento</th><th>Cliente</th><th>CPF</th><th>Corretor</th><th>Tipo</th><th>Registro</th><th class="n">VV Original</th><th class="n">% com.</th><th class="n">Comissão</th><th class="n">% ato</th><th class="n">% s/ registro</th><th class="n">A pagar agora</th><th class="n">Pendente</th><th>Alerta</th></tr></thead><tbody>
     ${L.map(({ v, c }) => { const lock = !!v.fechado_em && v.origem !== 'Histórico'; return `<tr style="${v.sit === 'Cancelado' ? 'opacity:.5' : ''}"><td>${lock ? '' : `<button class="btn sm" data-act="editVenda" data-v="${v.id}">Editar</button>`}</td><td>${esc(v.pv)}</td><td>${esc(v.emp)}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td><td>${tipoSel(v, c, lock)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td>${c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : ''}</td></tr>`; }).join('')}
     <tr class="tot"><td></td><td colspan="12">Total a pagar agora (sem cancelados)</td><td class="n">${num(sumAg)}</td><td></td><td></td></tr></tbody></table></div></div>`;
@@ -955,6 +956,7 @@ document.addEventListener('click', async e => {
     case 'modalOff': S.modal = null; render(); break;
     case 'irComp': S.comp = v; render(); window.scrollTo(0, 0); break;
     case 'recarregar': await reload(); break;
+    case 'recalcular': { const n = S.vendas.filter(x => x.comp === S.comp && x.sit !== 'Cancelado').length; rebuild(); S.flash = { t: 'ok', m: `Comissões de ${compLabel(S.comp)} recalculadas (${n} venda(s) ativas), com os parâmetros, tipos e percentuais atuais. Meses fechados mantêm o valor do fechamento.` }; render(); break; }
     case 'restaurar': await restaurar(); break;
     case 'sair': if (window.__supa) { await window.__supa.auth.signOut(); location.href = 'index.html'; } break;
     case 'analisarVendas': analisarVendas(); render(); break;

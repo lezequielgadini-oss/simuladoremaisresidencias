@@ -665,7 +665,7 @@ function tabParam() {
   const emps = knownEmps();
   const tips = [...new Set(['Garden', ...S.vendas.map(v => v.tip), ...prs.map(p => p.tip)].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const empSel = (cur, id) => `<select data-chg="param" data-id="${id}" data-f="emp">${[...new Set([cur, ...emps])].filter(Boolean).map(e => `<option ${e === cur ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select>`;
-  const pin = (p, f, isPct) => `<input type="text" data-chg="param" data-id="${p.id}" data-f="${f}" value="${p[f] == null ? '' : (isPct ? (p[f] * 100).toString().replace('.', ',') : p[f])}" style="width:${isPct ? 90 : 70}px">`;
+  const pin = (p, f, isPct) => `<input type="text" data-chg="param" data-id="${p.id}" data-f="${f}" value="${p[f] == null ? '' : (isPct ? String(+(p[f] * 100).toFixed(4)).replace('.', ',') : p[f])}" style="width:${isPct ? 90 : 70}px">`;
   return `
   <div class="card"><h2>Parâmetros de comissão em ${compLabel(S.comp)}</h2>
     ${closed ? '<div class="msg warn">Mês fechado. Alterar parâmetros não muda vendas já congeladas.</div>' : ''}
@@ -693,7 +693,7 @@ function tabParam() {
     <p class="muted small">Coordenador ${esc(S.cfgNomes.coord)} e diretor ${esc(S.cfgNomes.dir)}. No modo 100%, o valor devido é pago integralmente. No modo "Por contrato registrado", as vendas sem registro pagam só o percentual abaixo e o saldo é pago quando o contrato for registrado.</p>
     <div class="row">
       <label>Modo <select id="mdModo"><option ${md.modo === '100%' ? 'selected' : ''}>100%</option><option ${md.modo !== '100%' ? 'selected' : ''}>Por contrato registrado</option></select></label>
-      <label>% pago se não registrado <input type="text" id="mdPct" value="${(md.pctnr * 100).toString().replace('.', ',')}" style="width:80px"></label>
+      <label>% pago se não registrado <input type="text" id="mdPct" value="${String(+(md.pctnr * 100).toFixed(4)).replace('.', ',')}" style="width:80px"></label>
       <label>% coordenador <input type="text" id="mdPc" value="${(md.pc * 100).toString().replace('.', ',')}" style="width:80px"></label>
       <label>% diretor <input type="text" id="mdPd" value="${(md.pd * 100).toString().replace('.', ',')}" style="width:80px"></label>
       <button class="btn primary" data-act="saveModo">Salvar</button></div>

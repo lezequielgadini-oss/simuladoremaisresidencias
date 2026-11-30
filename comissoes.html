@@ -501,9 +501,19 @@ function painel() {
 }
 
 /* ---------- IMPORTAR VENDAS ---------- */
+const manIn = (v, f, calc, lock) => { const man = typeof v[f] === 'number'; const txt = typeof calc === 'number' ? String(+(calc * 100).toFixed(4)).replace('.', ',') : String(calc == null ? '' : calc); return `<input type="text" inputmode="decimal" data-chg="venda" data-id="${v.id}" data-f="${f}" value="${man ? String(+(v[f] * 100).toFixed(4)).replace('.', ',') : ''}" placeholder="${esc(txt)}" title="${man ? 'Percentual informado manualmente. Apague para voltar ao automático.' : 'Automático. Digite um percentual (ex.: 2,5) para informar manualmente.'}" ${lock ? 'disabled' : ''} style="width:64px;text-align:right${man ? ';border-color:#7a2fb3;background:#f6eefc' : ''}">`; };
 function tabVendas() {
   const closed = !!S.fech[S.comp];
   const nImp = closed ? 0 : S.vendas.filter(v => v.comp === S.comp && v.origem === 'Importação' && !v.fechado_em).length;
+
+  const listaHtml = S.comp && S.vendas.some(v => v.comp === S.comp) ? (() => {
+    const L = S.vendas.filter(v => v.comp === S.comp).map(v => ({ v, c: ENG.calc(v) }));
+    const sumAg = L.reduce((s, x) => s + (x.v.sit === 'Cancelado' ? 0 : x.c.agora), 0);
+    return `<div class="card"><h2>Vendas importadas em ${compLabel(S.comp)} (${L.length})</h2><p class="muted small">Confira o que foi gravado e ajuste aqui. Digite um percentual nos campos de % (ex.: 2,5) para sobrepor o automático; apague para voltar ao automático. O botão Editar abre todos os campos da venda. Clique no título de uma coluna para ordenar.</p>
+    <div class="tbl" style="max-height:560px"><table><thead><tr><th data-act="noop"></th><th>PV</th><th>Empreendimento</th><th>Cliente</th><th>CPF</th><th>Corretor</th><th>Tipo</th><th>Registro</th><th class="n">VV Original</th><th class="n">% com.</th><th class="n">Comissão</th><th class="n">% ato</th><th class="n">% s/ registro</th><th class="n">A pagar agora</th><th class="n">Pendente</th><th>Alerta</th></tr></thead><tbody>
+    ${L.map(({ v, c }) => { const lock = !!v.fechado_em && v.origem !== 'Histórico'; return `<tr style="${v.sit === 'Cancelado' ? 'opacity:.5' : ''}"><td>${lock ? '' : `<button class="btn sm" data-act="editVenda" data-v="${v.id}">Editar</button>`}</td><td>${esc(v.pv)}</td><td>${esc(v.emp)}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td><td>${esc(c.tipo)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td>${c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : ''}</td></tr>`; }).join('')}
+    <tr class="tot"><td></td><td colspan="12">Total a pagar agora (sem cancelados)</td><td class="n">${num(sumAg)}</td><td></td><td></td></tr></tbody></table></div></div>`;
+  })() : '';
   const pv = S.prevV;
   let prev = '';
   if (pv) {
@@ -523,6 +533,7 @@ function tabVendas() {
     <textarea id="pasteV" data-inp="pasteV" placeholder="Cole aqui" ${closed ? 'disabled' : ''}>${esc(S.pasteV)}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn primary" data-act="analisarVendas" ${closed ? 'disabled' : ''}>Analisar</button><span class="muted small">Nada é gravado nesta etapa.</span></div>
     ${prev}</div>
+  ${listaHtml}
   ${closed ? '' : `<div class="card"><h2>Lançar venda manualmente em ${compLabel(S.comp)}</h2><p class="muted small">Para uma venda de outro mês que só é paga agora (ou que não veio no relatório). Ela entra na base de ${compLabel(S.comp)}, onde você pode informar os percentuais manualmente na aba Base.</p>
     <div class="row" style="flex-wrap:wrap;gap:8px">
       <input type="text" id="mvPv" placeholder="PV" style="width:90px"><input type="text" id="mvEmp" placeholder="Empreendimento" style="width:230px"><input type="text" id="mvBl" placeholder="BL" style="width:60px"><input type="text" id="mvAp" placeholder="AP" style="width:60px">
@@ -704,7 +715,6 @@ function tabBase() {
   }
   const show = items.slice(0, f.lim);
   const closedRow = v => !!v.fechado_em && v.origem !== 'Histórico';
-  const manIn = (v, f, calc, lock) => { const man = typeof v[f] === 'number'; const txt = typeof calc === 'number' ? String(+(calc * 100).toFixed(4)).replace('.', ',') : String(calc == null ? '' : calc); return `<input type="text" inputmode="decimal" data-chg="venda" data-id="${v.id}" data-f="${f}" value="${man ? String(+(v[f] * 100).toFixed(4)).replace('.', ',') : ''}" placeholder="${esc(txt)}" title="${man ? 'Percentual informado manualmente. Apague para voltar ao automático.' : 'Automático. Digite um percentual (ex.: 2,5) para informar manualmente.'}" ${lock ? 'disabled' : ''} style="width:64px;text-align:right${man ? ';border-color:#7a2fb3;background:#f6eefc' : ''}">`; };
   const rowHtml = ({ v, c }) => {
     const lock = closedRow(v);
     const al = c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : '';

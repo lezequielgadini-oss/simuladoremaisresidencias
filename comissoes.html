@@ -89,6 +89,7 @@ td input[type=text],td input[type=number],td select{width:100%;min-width:70px;pa
   'use strict';
   const r2 = x => { const s = x < 0 ? -1 : 1; return s * Math.round(Math.abs(x) * 100 + 1e-7) / 100; };
   const normTip = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const unitKey = (emp, bl, ap) => [emp, bl, ap].map((x, i) => { let t = normTip(x).replace(/\s+/g, ' '); if (i === 2) t = t.replace(/^0+(?=\d)/, ''); return t; }).join('|');
 const isNum = x => typeof x === 'number' && isFinite(x);
 
   function Engine(S) {
@@ -114,6 +115,8 @@ const isNum = x => typeof x === 'number' && isFinite(x);
     const rulesByComp = {};
     S.premios.slice().sort((a, b) => a.id - b.id).forEach(p => { (rulesByComp[p.comp] = rulesByComp[p.comp] || []).push(p); });
 
+    const isReg = v => S.regs.has(String(v.pv)) || S.regs.has(unitKey(v.emp, v.bl, v.ap));
+
     function paramMatch(v, tipo) {
       const parc = Number(v.parcelamento) || 0;
       const all = S.params.filter(p => p.comp === v.comp && p.emp === v.emp && parc >= (p.de == null ? 0 : p.de) && parc <= (p.ate == null ? 999999 : p.ate));
@@ -128,7 +131,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       const Pm = paramMatch(v, tipo);
       const Pc = Pm.filter(p => p.pct != null);
       const one = Pc.length === 1;
-      const reg = v.cr ? v.cr : (S.regs.has(v.pv) ? 'Sim' : 'Não');
+      const reg = v.cr ? v.cr : (isReg(v) ? 'Sim' : 'Não');
       const pct = isNum(v.s_pct) ? v.s_pct : (one ? Pc[0].pct : 'VERIFICAR');
       const com = isNum(pct) ? r2(v.j * pct) : 0;
       let atoPct;
@@ -197,7 +200,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       const closed = !!S.fech[M];
       const rows = S.vendas.filter(v => v.comp === M).map(v => ({ v, c: calc(v) }));
       const carry = S.vendas.filter(v =>
-        v.fechado_em && v.origem !== 'Histórico' && v.comp < M && v.sit !== 'Cancelado' && S.regs.has(v.pv) &&
+        v.fechado_em && v.origem !== 'Histórico' && v.comp < M && v.sit !== 'Cancelado' && isReg(v) &&
         (v.pag_em === M || (!closed && !v.pag_em))
       ).map(v => ({ v, c: calc(v) })).filter(x => x.c.pend > 0 || x.c.coordP > 0 || x.c.dirP > 0);
 
@@ -238,10 +241,10 @@ const isNum = x => typeof x === 'number' && isFinite(x);
 
     function freeze(v) { const c = calc(v); const o = Object.assign({}, c); delete o.frozen; return o; }
 
-    return { calc, build, benefOf, tipoOf, freeze, r2 };
+    return { calc, build, benefOf, tipoOf, freeze, r2, isReg };
   }
 
-  const api = { Engine, r2, isNum };
+  const api = { Engine, r2, isNum, unitKey };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Calc = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -347,7 +350,7 @@ async function loadAll() {
   return true;
 }
 function rebuild() {
-  S.regs = new Set(S.regsInfo.map(x => String(x.pv)));
+  S.regs = new Set(S.regsInfo.flatMap(x => [x.pv != null ? String(x.pv) : null, x.key || null]).filter(Boolean));
   ENG = Calc.Engine(S);
   if (!S.comp) { const fc = Object.keys(S.fech).sort(); S.comp = fc.length ? addMonth(fc[fc.length - 1], 1) : '2026-11-01'; }
 }
@@ -389,7 +392,7 @@ async function mut(label, fn, keys) {
 /* ---------- fotografia de fechamento (arquivo imutavel mes a mes) ---------- */
 function snapshot(M, md) {
   const b = ENG.build(M);
-  const slim = v => ({ id: v.id, pv: v.pv, comp: v.comp, emp: v.emp, tip: v.tip || null, bl: v.bl, ap: v.ap, cliente: v.cliente, corretor: v.corretor, imobiliaria: v.imobiliaria || null, sit: v.sit, j: v.j, vv: v.vv, vp: v.vp, dt_pv: v.dt_pv, dt_ef: v.dt_ef, origem: v.origem });
+  const slim = v => ({ id: v.id, pv: v.pv, comp: v.comp, emp: v.emp, tip: v.tip || null, cpf: v.cpf || null, bl: v.bl, ap: v.ap, cliente: v.cliente, corretor: v.corretor, imobiliaria: v.imobiliaria || null, sit: v.sit, j: v.j, vv: v.vv, vp: v.vp, dt_pv: v.dt_pv, dt_ef: v.dt_ef, origem: v.origem });
   const fz = v => { try { return ENG.freeze(v); } catch (e) { return ENG.calc(v); } };
   const rows = b.rows.map(x => ({ v: slim(x.v), c: fz(x.v) }));
   const mapB = x => ({ benef: x.benef, tipo: x.tipo, n: x.n, vv: x.vv, com: x.com, ato: x.ato, agora: x.agora, pend: x.pend, pendReg: x.pendReg, prem: x.prem, total: x.total });
@@ -417,6 +420,7 @@ const months = () => {
 };
 const B = () => ENG.build(S.comp);
 const knownEmps = () => [...new Set([...S.vendas.map(v => v.emp), ...S.params.map(p => p.emp), ...S.depara.map(d => d.nome_padrao)].filter(Boolean))].sort();
+const fmtCpf = t => { const s = String(t == null ? '' : t).trim(); const d = s.replace(/\D/g, ''); if (!d) return ''; if (d.length <= 11) { const p = d.padStart(11, '0'); return p.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4'); } if (d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5'); return s; };
 const empCanon = e => { const d = S.depara.find(x => x.nome_origem === e); return d ? d.nome_padrao : e; };
 const isHist = c => S.fechInfo[c] && /Hist/.test(S.fechInfo[c].obs || '');
 
@@ -506,14 +510,14 @@ function tabVendas() {
     <div class="row small"><span class="pill ok">${pv.items.filter(i => !i.flags.length).length} sem aviso</span><span class="pill warn">${pv.items.filter(i => i.flags.length).length} com aviso (desmarcadas por segurança)</span>${pv.novosCorr.length ? `<span class="pill warn">${pv.novosCorr.length} corretor(es) novo(s)</span>` : ''}${pv.semParam.length ? `<span class="pill warn">${pv.semParam.length} empreendimento(s) sem parâmetro em ${compLabel(S.comp)}</span>` : ''}</div>
     ${pv.novosCorr.length ? `<p class="small">Corretores novos (serão cadastrados sem tipo; defina em Cadastros): ${pv.novosCorr.map(esc).join(', ')}</p>` : ''}
     ${pv.semParam.length ? `<p class="small">Sem parâmetro neste mês: ${pv.semParam.map(esc).join('; ')}. Cadastre em Parâmetros, senão a comissão ficará como "VERIFICAR".</p>` : ''}
-    <div class="tbl" style="max-height:420px"><table><thead><tr><th>Gravar</th><th>PV</th><th>Empreendimento</th><th>Cliente</th><th class="n">VV Original</th><th>Corretor</th><th>Parc.</th><th>Avisos</th></tr></thead><tbody>
-    ${pv.items.map((i, k) => `<tr><td><input type="checkbox" data-chg="selV" data-k="${k}" ${i.sel ? 'checked' : ''} aria-label="Gravar PV ${esc(i.pv)}"></td><td>${esc(i.pv)}</td><td>${esc(i.emp)}</td><td>${esc(i.cliente)}</td><td class="n">${num(i.j)}</td><td>${esc(i.corretor)}</td><td>${esc(i.parc)}</td><td>${i.flags.map(f => `<span class="pill warn">${esc(f)}</span>`).join(' ')}</td></tr>`).join('')}
+    <div class="tbl" style="max-height:420px"><table><thead><tr><th>Gravar</th><th>PV</th><th>Empreendimento</th><th>Cliente</th><th>CPF</th><th class="n">VV Original</th><th>Corretor</th><th>Parc.</th><th>Avisos</th></tr></thead><tbody>
+    ${pv.items.map((i, k) => `<tr><td><input type="checkbox" data-chg="selV" data-k="${k}" ${i.sel ? 'checked' : ''} aria-label="Gravar PV ${esc(i.pv)}"></td><td>${esc(i.pv)}</td><td>${esc(i.emp)}</td><td>${esc(i.cliente)}</td><td>${esc(i.cpf)}</td><td class="n">${num(i.j)}</td><td>${esc(i.corretor)}</td><td>${esc(i.parc)}</td><td>${i.flags.map(f => `<span class="pill warn">${esc(f)}</span>`).join(' ')}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="row" style="margin-top:10px"><button class="btn primary" data-act="gravarVendas" ${nSel ? '' : 'disabled'}>Gravar ${nSel} venda(s) em ${compLabel(S.comp)}</button><button class="btn" data-act="limparVendas">Descartar</button></div>`;
   }
   return `<div class="card"><h2>Importar relatório de vendas em ${compLabel(S.comp)}</h2>
     ${closed ? '<div class="msg warn">Este mês está fechado. Escolha uma competência aberta no topo para importar.</div>' : ''}
-    <p class="muted small">Copie no Excel as colunas A a N do relatório (Empreendimento, BL, AP, PV, Dt. PV, Status PV, Cliente, VV Original, VV, Valor Prazo, Dt. Efetiv, Corretor, Parcelamento e Tipologia na última coluna), com ou sem a linha de título, e cole abaixo.</p>
+    <p class="muted small">Copie no Excel as colunas A a O do relatório (Empreendimento, BL, AP, PV, Dt. PV, Status PV, Cliente, VV Original, VV, Valor Prazo, Dt. Efetiv, Corretor, Parcelamento, Tipologia e CPF na última coluna), com ou sem a linha de título, e cole abaixo.</p>
     <textarea id="pasteV" data-inp="pasteV" placeholder="Cole aqui" ${closed ? 'disabled' : ''}>${esc(S.pasteV)}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn primary" data-act="analisarVendas" ${closed ? 'disabled' : ''}>Analisar</button><span class="muted small">Nada é gravado nesta etapa.</span></div>
     ${prev}</div>`;
@@ -527,7 +531,7 @@ function analisarVendas() {
   data.forEach(r => {
     const pv = String(r[3] || '').trim();
     if (!/^\d+$/.test(pv)) { ign++; return; }
-    const it = { pv, emp: empCanon(String(r[0] || '').trim()), bl: String(r[1] || '').trim(), ap: String(r[2] || '').trim(), dt_pv: parseDate(r[4]), status: String(r[5] || '').trim(), cliente: String(r[6] || '').replace(/\s+/g, ' ').trim(), j: parseNum(r[7]), vv: parseNum(r[8]), vp: parseNum(r[9]), dt_ef: parseDate(r[10]), corretor: String(r[11] || '').replace(/\s+/g, ' ').trim(), parc: String(r[12] || '').trim(), tip: String(r[13] || '').replace(/\s+/g, ' ').trim(), flags: [] };
+    const it = { pv, emp: empCanon(String(r[0] || '').trim()), bl: String(r[1] || '').trim(), ap: String(r[2] || '').trim(), dt_pv: parseDate(r[4]), status: String(r[5] || '').trim(), cliente: String(r[6] || '').replace(/\s+/g, ' ').trim(), j: parseNum(r[7]), vv: parseNum(r[8]), vp: parseNum(r[9]), dt_ef: parseDate(r[10]), corretor: String(r[11] || '').replace(/\s+/g, ' ').trim(), parc: String(r[12] || '').trim(), tip: String(r[13] || '').replace(/\s+/g, ' ').trim(), cpf: fmtCpf(r[14]), flags: [] };
     const ex = ativos.get(pv);
     if (ex) it.flags.push(`PV já ativo em ${compLabel(ex.comp)}. Confirma duplicidade ou pagamento de saldo?`);
     if (seen.has(pv)) it.flags.push('PV repetido neste arquivo');
@@ -541,7 +545,7 @@ function analisarVendas() {
   const empsComParam = new Set(S.params.filter(p => p.comp === S.comp).map(p => p.emp));
   const semParam = [...new Set(items.map(i => i.emp).filter(e => e && !empsComParam.has(e)))];
   S.prevV = { items, novosCorr, semParam };
-  S.flash = items.length ? { t: 'ok', m: `${items.length} linha(s) lidas${ign ? `, ${ign} ignorada(s) (título ou linha sem PV)` : ''}. Confira os avisos antes de gravar.` } : { t: 'err', m: 'Não encontrei linhas com PV numérico. Confira se colou as colunas A a N.' };
+  S.flash = items.length ? { t: 'ok', m: `${items.length} linha(s) lidas${ign ? `, ${ign} ignorada(s) (título ou linha sem PV)` : ''}. Confira os avisos antes de gravar.` } : { t: 'err', m: 'Não encontrei linhas com PV numérico. Confira se colou as colunas A a O.' };
 }
 async function gravarVendas() {
   const pv = S.prevV; if (!pv) return;
@@ -550,7 +554,7 @@ async function gravarVendas() {
   const ok = await mut('Gravando vendas…', () => {
     pv.novosCorr.forEach(c => { if (!S.corr.some(x => x.nome === c)) S.corr.push({ nome: c, nome_padrao: c, tipo: null, exige: false }); });
     S.corr.sort((a, b) => a.nome.localeCompare(b.nome));
-    sel.forEach(x => S.vendas.push({ id: nid(), comp: M, origem: 'Importação', emp: x.emp, bl: x.bl, ap: x.ap, pv: x.pv, dt_pv: x.dt_pv, status: x.status, cliente: x.cliente, j: x.j, vv: x.vv, vp: x.vp, dt_ef: x.dt_ef, corretor: x.corretor, parcelamento: x.parc, tip: x.tip || null, imobiliaria: null, sit: 'Ativo', cr: null, s_pct: null, s_ato: null, s_prem: null, fechado_em: null, pag_em: null, fechado: null }));
+    sel.forEach(x => S.vendas.push({ id: nid(), comp: M, origem: 'Importação', emp: x.emp, bl: x.bl, ap: x.ap, pv: x.pv, dt_pv: x.dt_pv, status: x.status, cliente: x.cliente, j: x.j, vv: x.vv, vp: x.vp, dt_ef: x.dt_ef, corretor: x.corretor, parcelamento: x.parc, tip: x.tip || null, cpf: x.cpf || null, imobiliaria: null, sit: 'Ativo', cr: null, s_pct: null, s_ato: null, s_prem: null, fechado_em: null, pag_em: null, fechado: null }));
   }, ['corr', 'vendas:' + M]);
   if (ok) {
     S.pasteV = ''; S.prevV = null;
@@ -569,47 +573,54 @@ function tabRegistros() {
   let prev = '';
   if (pr) {
     prev = `<h3>Conferência</h3>
-    <div class="row small"><span class="pill ok">${pr.novos.length} PV(s) novos</span><span class="pill mut">${pr.ja.length} já existiam</span><span class="pill ${pr.semVenda.length ? 'warn' : 'mut'}">${pr.semVenda.length} sem venda na base</span><span class="pill ok">${pr.regulariza.length} regularizam vendas já importadas</span></div>
+    <div class="row small"><span class="pill ok">${pr.novos.length} unidade(s) novas registradas</span><span class="pill mut">${pr.ja.length} já existiam</span><span class="pill mut">${pr.nao.length} não registradas (sem desligamento)</span><span class="pill ${pr.semVenda.length ? 'warn' : 'mut'}">${pr.semVenda.length} sem venda na base</span><span class="pill ok">${pr.regulariza.length} regularizam vendas já importadas</span></div>
     ${pr.regulariza.length ? `<div class="tbl" style="margin-top:8px;max-height:260px"><table><thead><tr><th>PV</th><th>Competência</th><th>Beneficiário</th><th class="n">Saldo pendente</th></tr></thead><tbody>${pr.regulariza.map(x => `<tr><td>${esc(x.pv)}</td><td>${compLabel(x.comp)}</td><td>${esc(x.benef)}</td><td class="n">${num(x.pend)}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    ${pr.semVenda.length ? `<p class="small muted">PVs registrados sem venda na base (podem ser de outros períodos): ${pr.semVenda.slice(0, 40).map(esc).join(', ')}${pr.semVenda.length > 40 ? '…' : ''}</p>` : ''}
-    <div class="row" style="margin-top:8px"><button class="btn primary" data-act="gravarRegs" ${pr.novos.length ? '' : 'disabled'}>Gravar ${pr.novos.length} PV(s) novos</button><button class="btn" data-act="limparRegs">Descartar</button></div>`;
+    ${pr.semVenda.length ? `<p class="small muted">Unidades registradas sem venda na base (podem ser de outros períodos): ${pr.semVenda.slice(0, 40).map(x => esc(x.emp + ' ' + x.bl + '/' + x.ap)).join('; ')}${pr.semVenda.length > 40 ? '…' : ''}</p>` : ''}
+    <div class="row" style="margin-top:8px"><button class="btn primary" data-act="gravarRegs" ${pr.novos.length ? '' : 'disabled'}>Gravar ${pr.novos.length} registro(s) novos</button><button class="btn" data-act="limparRegs">Descartar</button></div>`;
   }
   return `<div class="card"><h2>Contratos registrados</h2>
-    <div class="grid tiles"><div class="tile"><div class="k">PVs registrados na base</div><div class="v">${S.regs.size}</div></div>
+    <div class="grid tiles"><div class="tile"><div class="k">Unidades registradas na base</div><div class="v">${S.regsInfo.length}</div></div>
     <div class="tile"><div class="k">Vendas de ${compLabel(S.comp)} sem registro</div><div class="v">${semReg}</div></div>
     <div class="tile"><div class="k">Saldo a pagar em ${compLabel(S.comp)} por registro regularizado</div><div class="v">${brl(resolvidosTotal)}</div></div></div>
-    <p class="muted small" style="margin-top:12px">Cole a planilha de registros (qualquer quantidade de colunas). Uso a primeira coluna numérica de cada linha como PV e a primeira data como data do registro. Os PVs acumulam: o que já foi gravado continua registrado.</p>
+    <p class="muted small" style="margin-top:12px">Cole as 4 colunas da planilha de registros: Empreendimento, BL, AP e Desligamento (com ou sem a linha de título). Se o Desligamento estiver preenchido, a unidade conta como registrada (OK); se estiver vazio, segue como Não registrado. A venda é localizada por Empreendimento + BL + AP. O que já foi gravado continua registrado.</p>
     <textarea id="pasteR" data-inp="pasteR" placeholder="Cole aqui">${esc(S.pasteR)}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn primary" data-act="analisarRegs">Analisar</button><span class="muted small">Nada é gravado nesta etapa.</span></div>
     ${prev}</div>
   ${resid.length ? `<div class="card"><h2>Saldos que entram em ${compLabel(S.comp)} por regularização</h2><div class="tbl"><table><thead><tr><th>PV</th><th>Origem</th><th>Beneficiário</th><th class="n">Saldo</th><th class="n">Coord.</th><th class="n">Dir.</th></tr></thead><tbody>${resid.map(x => `<tr><td>${esc(x.v.pv)}</td><td>${compLabel(x.v.comp)}</td><td>${esc(x.c.benef)}</td><td class="n">${num(x.c.pend)}</td><td class="n">${num(x.c.coordP)}</td><td class="n">${num(x.c.dirP)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
-  <div class="card"><h2>Cancelar registro</h2><p class="muted small">Se um registro foi cancelado, remova o PV aqui. A venda volta a contar como sem registro nos meses ainda abertos.</p>
+  <div class="card"><h2>Cancelar registro</h2><p class="muted small">Se um registro foi cancelado, informe o PV da venda para remover o registro da unidade. A venda volta a contar como sem registro nos meses ainda abertos.</p>
     <div class="row"><input type="text" id="rmPv" placeholder="PV" style="width:140px"><button class="btn danger" data-act="rmReg">Remover registro</button></div></div>`;
 }
 function analisarRegs() {
-  const data = parseTSV(S.pasteR); const novos = [], ja = [];
-  const seen = new Set();
+  const data = parseTSV(S.pasteR); const novos = [], ja = [], nao = [];
+  const seen = new Map();
+  let ign = 0;
   data.forEach(r => {
-    let pv = null, dt = null;
-    for (const c of r) { const t = String(c).trim(); if (pv === null && /^\d{4,9}$/.test(t)) pv = t; if (dt === null && /\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}/.test(t)) dt = parseDate(t); }
-    if (!pv || seen.has(pv)) return; seen.add(pv);
-    (S.regs.has(pv) ? ja : novos).push({ pv, dt });
+    const e0 = String(r[0] || '').trim();
+    if (!e0 || /^empreendimento$/i.test(e0)) { ign++; return; }
+    const emp = empCanon(e0), bl = String(r[1] || '').trim(), ap = String(r[2] || '').trim(), desl = String(r[3] == null ? '' : r[3]).trim();
+    if (!ap && !bl) { ign++; return; }
+    const key = Calc.unitKey(emp, bl, ap);
+    const ok = desl !== '';
+    const dt = ok ? parseDate(desl) : null;
+    const prev = seen.get(key);
+    if (prev) { if (ok && !prev.ok) { prev.ok = true; prev.dt = dt; } return; }
+    seen.set(key, { key, emp, bl, ap, ok, dt });
   });
-  const novoSet = new Set(novos.map(x => x.pv));
-  const todos = new Set([...S.regs, ...novoSet]);
-  const semVenda = novos.filter(x => !S.vendas.some(v => v.pv === x.pv)).map(x => x.pv);
-  // vendas fechadas com saldo que passam a estar regularizadas
-  const regulariza = S.vendas.filter(v => novoSet.has(v.pv) && v.fechado_em && v.origem !== 'Histórico' && v.sit !== 'Cancelado' && !v.pag_em)
+  seen.forEach(x => { if (!x.ok) nao.push(x); else (S.regs.has(x.key) ? ja : novos).push(x); });
+  const novoSet = new Set(novos.map(x => x.key));
+  const kv = v => Calc.unitKey(v.emp, v.bl, v.ap);
+  const semVenda = novos.filter(x => !S.vendas.some(v => kv(v) === x.key));
+  const regulariza = S.vendas.filter(v => novoSet.has(kv(v)) && v.fechado_em && v.origem !== 'Histórico' && v.sit !== 'Cancelado' && !v.pag_em)
     .map(v => { const c = ENG.calc(v); return { pv: v.pv, comp: v.comp, benef: c.benef, pend: c.pend }; }).filter(x => x.pend > 0);
-  const abertas = S.vendas.filter(v => novoSet.has(v.pv) && !v.fechado_em).length;
-  S.prevR = { novos, ja, semVenda, regulariza, abertas };
-  S.flash = { t: 'ok', m: `${seen.size} PV(s) lidos. ${novos.length} novos; ${abertas} venda(s) de meses abertos passam a constar como registradas.` };
+  const abertas = S.vendas.filter(v => novoSet.has(kv(v)) && !v.fechado_em).length;
+  S.prevR = { novos, ja, nao, semVenda, regulariza, abertas };
+  S.flash = seen.size ? { t: 'ok', m: `${seen.size} unidade(s) lidas${ign ? `, ${ign} linha(s) ignoradas (título ou vazias)` : ''}. ${novos.length} novas com desligamento preenchido (registradas); ${nao.length} sem desligamento (não registradas); ${abertas} venda(s) de meses abertos passam a constar como registradas.` } : { t: 'err', m: 'Não encontrei linhas. Confira se colou as colunas Empreendimento, BL, AP e Desligamento.' };
 }
 async function gravarRegs() {
   const pr = S.prevR; if (!pr || !pr.novos.length) return;
   const ok = await mut('Gravando registros…', () => {
     const hoje = new Date().toISOString();
-    pr.novos.forEach(x => { if (!S.regsInfo.some(r => String(r.pv) === x.pv)) S.regsInfo.push({ pv: x.pv, dt: x.dt, criado: hoje }); });
+    pr.novos.forEach(x => { if (!S.regsInfo.some(r => r.key === x.key)) S.regsInfo.push({ key: x.key, emp: x.emp, bl: x.bl, ap: x.ap, dt: x.dt, criado: hoje }); });
   }, ['regs']);
   if (ok) { S.flash = { t: 'ok', m: `${pr.novos.length} registro(s) gravados. Os saldos regularizados aparecem no mês aberto.` }; S.pasteR = ''; S.prevR = null; render(); }
 }
@@ -676,14 +687,14 @@ function tabBase() {
   const items = list.map(v => ({ v, c: ENG.calc(v) })).filter(x => {
     if (f.soPend && !x.c.alerta) return false;
     if (!q) return true;
-    return [x.v.pv, x.v.cliente, x.v.corretor, x.c.benef, x.v.emp].join(' ').toLowerCase().includes(q);
+    return [x.v.pv, x.v.cliente, x.v.cpf, x.v.corretor, x.c.benef, x.v.emp].join(' ').toLowerCase().includes(q);
   });
   const show = items.slice(0, f.lim);
   const closedRow = v => !!v.fechado_em && v.origem !== 'Histórico';
   const rowHtml = ({ v, c }) => {
     const lock = closedRow(v);
     const al = c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : '';
-    return `<tr><td>${esc(v.pv)}</td><td>${compLabel(v.comp)}</td><td>${esc(v.emp)}</td><td>${esc(v.tip || '')}</td><td>${esc(v.cliente)}</td><td>${esc(v.corretor)}</td>
+    return `<tr><td>${esc(v.pv)}</td><td>${compLabel(v.comp)}</td><td>${esc(v.emp)}</td><td>${esc(v.tip || '')}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td>
     <td><input type="text" data-chg="venda" data-id="${v.id}" data-f="imobiliaria" value="${esc(v.imobiliaria || '')}" ${lock ? 'disabled' : ''} style="width:170px" placeholder="${c.alerta === 'Informar imobiliária' ? 'Informar' : ''}"></td>
     <td>${esc(c.tipo)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${typeof c.pct === 'number' ? pc(c.pct) : esc(c.pct)}</td><td class="n">${num(c.com)}</td><td class="n">${typeof c.atoPct === 'number' ? pc(c.atoPct, 0) : esc(c.atoPct)}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.prem)}</td><td>${al}</td>
     <td><select data-chg="venda" data-id="${v.id}" data-f="sit" ${lock ? 'disabled' : ''}>${['Ativo', 'Cancelado'].map(s => `<option ${v.sit === s ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`;
@@ -691,12 +702,12 @@ function tabBase() {
   return `<div class="card"><h2>Base de vendas</h2>
     <div class="row">
       <label>Mostrar <select data-chg="bf" data-f="comp"><option value="sel" ${f.comp === 'sel' ? 'selected' : ''}>Só ${compLabel(S.comp)}</option><option value="todas" ${f.comp === 'todas' ? 'selected' : ''}>Todos os meses</option></select></label>
-      <input type="text" id="bq" data-inp="bq" placeholder="Buscar PV, cliente, corretor…" value="${esc(f.q)}" style="width:240px">
+      <input type="text" id="bq" data-inp="bq" placeholder="Buscar PV, cliente, CPF, corretor…" value="${esc(f.q)}" style="width:240px">
       <label><input type="checkbox" data-chg="bf" data-f="soPend" ${f.soPend ? 'checked' : ''}> Só com alerta</label>
       <span class="muted small">${items.length} linha(s)</span></div>
     <p class="muted small">Informe a imobiliária para os corretores que exigem (JOSÉ EDUARDO CORTEZ e JOSÉ ANTONIO GOMES). Marque Cancelado para uma venda sair do cálculo. Linhas de meses fechados ficam travadas.</p>
-    <div class="tbl" style="max-height:640px"><table><thead><tr><th>PV</th><th>Comp.</th><th>Empreendimento</th><th>Tipologia</th><th>Cliente</th><th>Corretor</th><th>Imobiliária</th><th>Tipo</th><th>Registro</th><th class="n">VV Original</th><th class="n">% com.</th><th class="n">Comissão</th><th class="n">% ato</th><th class="n">A pagar agora</th><th class="n">Pendente</th><th class="n">Prêmio</th><th>Alerta</th><th>Situação</th></tr></thead><tbody>
-    ${show.map(rowHtml).join('') || '<tr><td colspan="18" class="muted">Nada para mostrar.</td></tr>'}</tbody></table></div>
+    <div class="tbl" style="max-height:640px"><table><thead><tr><th>PV</th><th>Comp.</th><th>Empreendimento</th><th>Tipologia</th><th>Cliente</th><th>CPF</th><th>Corretor</th><th>Imobiliária</th><th>Tipo</th><th>Registro</th><th class="n">VV Original</th><th class="n">% com.</th><th class="n">Comissão</th><th class="n">% ato</th><th class="n">A pagar agora</th><th class="n">Pendente</th><th class="n">Prêmio</th><th>Alerta</th><th>Situação</th></tr></thead><tbody>
+    ${show.map(rowHtml).join('') || '<tr><td colspan="19" class="muted">Nada para mostrar.</td></tr>'}</tbody></table></div>
     ${items.length > show.length ? `<div style="margin-top:8px"><button class="btn" data-act="maisBase">Mostrar mais (${items.length - show.length} restantes)</button></div>` : ''}</div>`;
 }
 
@@ -904,7 +915,7 @@ document.addEventListener('click', async e => {
     case 'analisarRegs': analisarRegs(); render(); break;
     case 'limparRegs': S.prevR = null; S.pasteR = ''; render(); break;
     case 'gravarRegs': await gravarRegs(); break;
-    case 'rmReg': { const pv = (val('rmPv') || '').trim(); if (!/^\d+$/.test(pv)) { S.flash = { t: 'err', m: 'Informe um PV numérico.' }; render(); break; } const ok = await mut('Removendo registro…', () => { S.regsInfo = S.regsInfo.filter(r => String(r.pv) !== pv); }, ['regs']); if (ok) { S.flash = { t: 'ok', m: 'Registro do PV ' + esc(pv) + ' removido (se existia).' }; render(); } break; }
+    case 'rmReg': { const pv = (val('rmPv') || '').trim(); if (!/^\d+$/.test(pv)) { S.flash = { t: 'err', m: 'Informe um PV numérico.' }; render(); break; } const vd = S.vendas.find(v => String(v.pv) === pv); const kk = vd ? Calc.unitKey(vd.emp, vd.bl, vd.ap) : null; const ok = await mut('Removendo registro…', () => { S.regsInfo = S.regsInfo.filter(r => String(r.pv) !== pv && !(kk && r.key === kk)); }, ['regs']); if (ok) { S.flash = { t: 'ok', m: 'Registro do PV ' + esc(pv) + ' removido (se existia).' }; render(); } break; }
     case 'maisBase': S.baseFilter.lim += 200; render(); break;
     case 'addParam': await mut('Adicionando…', () => { S.params.push({ id: nid(), comp: S.comp, emp: knownEmps()[0] || 'EMPREENDIMENTO', pub: null, fase: null, de: 0, ate: 999, pct: null, pctnr: 0 }); }, ['params']); break;
     case 'delParam': await mut('Excluindo…', () => { S.params = S.params.filter(p => p.id !== +t.dataset.id); }, ['params']); break;
@@ -942,7 +953,7 @@ document.addEventListener('click', async e => {
     case 'baixaGrupo': { const b = B(); const l = listaGrupo(b, S.grupo).sort((x, y) => x.benef.localeCompare(y.benef, 'pt-BR')); if (!l.length) break; await baixar(`comissoes_${S.grupo}_${S.comp.slice(0, 7)}.html`, docHtml(l.map(x => secaoHtml(b, x.benef)), 'Demonstrativos de comissões')); break; }
     case 'baixaCsv': { const b = B(); const l = listaGrupo(b, S.grupo); const h = ['Beneficiario', 'Vendas', 'VV Original', 'Comissao', 'No ato', 'A pagar agora', 'Pendente', 'Saldo regularizado', 'Premiacao', 'Total a pagar']; const csv = [h.join(';')].concat(l.map(x => [x.benef, x.n, x.vv, x.com, x.ato, x.agora, x.pend, x.pendReg, x.prem, x.total].map(csvCell).join(';'))).join('\r\n'); await baixar(`resumo_${S.grupo}_${S.comp.slice(0, 7)}.csv`, '﻿' + csv); break; }
     case 'baixaBackup': case 'baixaBackupFechar': await baixar(`backup_comissoes_${new Date().toISOString().slice(0, 10)}.json`, backupJson()); break;
-    case 'baixaBaseCsv': { const h = ['Competencia', 'PV', 'Empreendimento', 'Tipologia', 'Cliente', 'Corretor', 'Imobiliaria', 'Beneficiario', 'Tipo', 'Registro', 'VV Original', 'Comissao', 'No ato', 'A pagar agora', 'Pendente', 'Premiacao', 'Situacao']; const csv = [h.join(';')].concat(S.vendas.map(v => { const c = ENG.calc(v); return [compLabel(v.comp), v.pv, v.emp, v.tip || '', v.cliente, v.corretor, v.imobiliaria || '', c.benef, c.tipo, c.reg, v.j, c.com, c.ato, c.agora, c.pend, c.prem, v.sit].map(csvCell).join(';'); })).join('\r\n'); await baixar('base_comissoes.csv', '﻿' + csv); break; }
+    case 'baixaBaseCsv': { const h = ['Competencia', 'PV', 'Empreendimento', 'Tipologia', 'Cliente', 'CPF', 'Corretor', 'Imobiliaria', 'Beneficiario', 'Tipo', 'Registro', 'VV Original', 'Comissao', 'No ato', 'A pagar agora', 'Pendente', 'Premiacao', 'Situacao']; const csv = [h.join(';')].concat(S.vendas.map(v => { const c = ENG.calc(v); return [compLabel(v.comp), v.pv, v.emp, v.tip || '', v.cliente, v.cpf || '', v.corretor, v.imobiliaria || '', c.benef, c.tipo, c.reg, v.j, c.com, c.ato, c.agora, c.pend, c.prem, v.sit].map(csvCell).join(';'); })).join('\r\n'); await baixar('base_comissoes.csv', '﻿' + csv); break; }
     case 'fecharPre': fecharPre(); render(); break;
     case 'fecharOk': await fecharOk(); break;
     case 'reabrir': reabrir(); render(); break;

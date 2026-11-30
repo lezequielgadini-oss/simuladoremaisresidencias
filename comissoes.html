@@ -523,6 +523,12 @@ function tabVendas() {
     <textarea id="pasteV" data-inp="pasteV" placeholder="Cole aqui" ${closed ? 'disabled' : ''}>${esc(S.pasteV)}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn primary" data-act="analisarVendas" ${closed ? 'disabled' : ''}>Analisar</button><span class="muted small">Nada é gravado nesta etapa.</span></div>
     ${prev}</div>
+  ${closed ? '' : `<div class="card"><h2>Lançar venda manualmente em ${compLabel(S.comp)}</h2><p class="muted small">Para uma venda de outro mês que só é paga agora (ou que não veio no relatório). Ela entra na base de ${compLabel(S.comp)}, onde você pode informar os percentuais manualmente na aba Base.</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <input type="text" id="mvPv" placeholder="PV" style="width:90px"><input type="text" id="mvEmp" placeholder="Empreendimento" style="width:230px"><input type="text" id="mvBl" placeholder="BL" style="width:60px"><input type="text" id="mvAp" placeholder="AP" style="width:60px">
+      <input type="text" id="mvCli" placeholder="Cliente" style="width:230px"><input type="text" id="mvCpf" placeholder="CPF" style="width:130px"><input type="text" id="mvCor" placeholder="Corretor (nome como no relatório)" style="width:230px">
+      <input type="text" id="mvVv" placeholder="VV Original (R$)" style="width:130px"><input type="text" id="mvPar" placeholder="Parcelas" style="width:80px"><input type="text" id="mvTip" placeholder="Tipologia" style="width:110px">
+      <button class="btn primary" data-act="addVendaManual">Lançar venda</button></div></div>`}
   ${nImp ? `<div class="card"><h2>Corrigir a importação de ${compLabel(S.comp)}</h2><p class="muted small">Apaga as ${nImp} venda(s) importadas neste mês (com as imobiliárias e marcações de cancelamento que você informou nelas) para você colar o relatório corrigido. Só funciona em mês aberto. Prêmios, parâmetros e registros não são afetados.</p><button class="btn danger" data-act="apagarMes">Apagar vendas importadas de ${compLabel(S.comp)}</button></div>` : ''}`;
 }
 function analisarVendas() {
@@ -939,6 +945,18 @@ document.addEventListener('click', async e => {
     case 'analisarVendas': analisarVendas(); render(); break;
     case 'apagarMes': { const n = S.vendas.filter(v => v.comp === S.comp && v.origem === 'Importação' && !v.fechado_em).length; if (S.fech[S.comp] || !n) break; if (!confirm(`Apagar ${n} venda(s) importadas de ${compLabel(S.comp)}? Isso não pode ser desfeito (depois você cola o relatório corrigido).`)) break; const M = S.comp; const ok = await mut('Apagando…', () => { S.vendas = S.vendas.filter(v => !(v.comp === M && v.origem === 'Importação' && !v.fechado_em)); }, ['vendas:' + M]); if (ok) { S.flash = { t: 'ok', m: `${n} venda(s) de ${compLabel(M)} apagadas. Cole o relatório corrigido e grave de novo.` }; render(); } break; }
     case 'ordBase': { const f = S.baseFilter; if (f.sk === v) f.sd = -f.sd; else { f.sk = v; f.sd = 1; } render(); break; }
+    case 'addVendaManual': {
+      const g = id => String((document.getElementById(id) || {}).value || '').replace(/\s+/g, ' ').trim();
+      const pv = g('mvPv'), emp = empCanon(g('mvEmp')), cor = g('mvCor'), vv = parseNum(g('mvVv'));
+      if (S.fech[S.comp]) break;
+      if (!/^\d+$/.test(pv) || !emp || !cor || !vv || vv <= 0) { S.flash = { t: 'err', m: 'Informe ao menos PV (número), Empreendimento, Corretor e VV Original.' }; render(); break; }
+      const M = S.comp;
+      const ok = await mut('Lançando venda…', () => {
+        if (!S.corr.some(x => x.nome === cor)) { S.corr.push({ nome: cor, nome_padrao: cor, tipo: null, exige: false }); S.corr.sort((p, q) => p.nome.localeCompare(q.nome)); }
+        S.vendas.push({ id: nid(), comp: M, origem: 'Manual', emp, bl: g('mvBl'), ap: g('mvAp'), pv, dt_pv: null, status: 'F', cliente: g('mvCli'), j: vv, vv, vp: null, dt_ef: null, corretor: cor, parcelamento: g('mvPar'), tip: g('mvTip') || null, cpf: fmtCpf(g('mvCpf')) || null, imobiliaria: null, sit: 'Ativo', cr: null, s_pct: null, s_ato: null, s_prem: null, fechado_em: null, pag_em: null, fechado: null });
+      }, ['corr', 'vendas:' + M]);
+      if (ok) { S.flash = { t: 'ok', m: `Venda ${esc(pv)} lançada em ${compLabel(M)}. Na aba Base, informe a imobiliária (se for o caso) e os percentuais manuais.` }; S.tab = 'base'; S.baseFilter.q = pv; render(); }
+      break; }
     case 'limparVendas': S.prevV = null; S.pasteV = ''; render(); break;
     case 'gravarVendas': await gravarVendas(); break;
     case 'analisarRegs': analisarRegs(); render(); break;

@@ -264,7 +264,7 @@ let db = null;
 const S = {
   tab: 'painel', comp: null, busy: '', flash: null, modal: null,
   vendas: [], params: [], premios: [], corr: [], depara: [], regs: new Set(), regsInfo: [], modos: {}, fech: {}, fechInfo: {}, fechDocs: {}, vch: {}, rch: 0, can: true, owner: false, dbEmpty: false,
-  cfg: { lanc: 0.8, est: 0.5, imob: 0.5 }, cfgNomes: { coord: 'JOSÉ EDUARDO CORTEZ', dir: 'CALIXTO NETO' },
+  ret: { pct: 0, ini: '2026-11-01', pagos: [] }, cfg: { lanc: 0.8, est: 0.5, imob: 0.5 }, cfgNomes: { coord: 'JOSÉ EDUARDO CORTEZ', dir: 'CALIXTO NETO' },
   pasteV: '', pasteR: '', prevV: null, prevR: null,
   baseFilter: { comp: 'sel', q: '', soPend: false, lim: 150, sk: null, sd: 1 }, grupo: 'interno', verKey: null, loaded: false, loadErr: null
 };
@@ -346,7 +346,7 @@ async function loadAll() {
   if (!cfgD.exists) { S.dbEmpty = true; return false; }
   S.dbEmpty = false;
   const c = clone(cfgD.data());
-  S.cfg = c.cfg; S.cfgNomes = c.nomes; S.unid = c.unid || {};
+  S.cfg = c.cfg; S.cfgNomes = c.nomes; S.unid = c.unid || {}; S.ret = c.ret || { pct: 0, ini: '2026-11-01', pagos: [] }; S.ret.pagos = S.ret.pagos || [];
   const one = async (p, k, d) => { const x = await db.doc(p).get(); return x.exists ? clone(x.data())[k] : d; };
   S.corr = await one('corr/all', 'list', []); S.depara = await one('depara/all', 'list', []);
   S.params = await one('params/all', 'list', []); S.premios = await one('premios/all', 'list', []);
@@ -367,7 +367,7 @@ function rebuild() {
 async function reload() { return guard('Atualizando dados…', async () => { await loadAll(); rebuild(); render(); return true; }); }
 
 const SAVERS = {
-  cfg: () => dset('cfg/main', { cfg: S.cfg, nomes: S.cfgNomes, unid: S.unid || {} }),
+  cfg: () => dset('cfg/main', { cfg: S.cfg, nomes: S.cfgNomes, unid: S.unid || {}, ret: S.ret || { pct: 0, ini: '2026-11-01', pagos: [] } }),
   corr: () => dset('corr/all', { list: S.corr }),
   depara: () => dset('depara/all', { list: S.depara }),
   params: () => dset('params/all', { list: S.params }),
@@ -438,7 +438,7 @@ const isHist = c => S.fechInfo[c] && /Hist/.test(S.fechInfo[c].obs || '');
 
 /* ---------- renderizacao ---------- */
 function paintBusy() { let b = document.getElementById('busy'); if (S.busy) { if (!b) { b = document.createElement('div'); b.id = 'busy'; b.className = 'busy'; document.body.appendChild(b); } b.textContent = S.busy; } else if (b) b.remove(); }
-const TABS = [['painel', 'Painel'], ['vendas', 'Importar vendas'], ['registros', 'Registros'], ['param', 'Parâmetros'], ['base', 'Base'], ['resumo', 'Resumos e relatórios'], ['cad', 'Cadastros'], ['backup', 'Backup']];
+const TABS = [['painel', 'Painel'], ['vendas', 'Importar vendas'], ['registros', 'Registros'], ['param', 'Parâmetros'], ['base', 'Base'], ['resumo', 'Resumos e relatórios'], ['ret', 'Retenção do diretor'], ['cad', 'Cadastros'], ['backup', 'Backup']];
 
 function render() {
   const app = document.getElementById('app');
@@ -448,7 +448,7 @@ function render() {
   const closed = !!S.fech[S.comp];
   const opts = months().map(m => `<option value="${m}" ${m === S.comp ? 'selected' : ''}>${compLabel(m)}${S.fech[m] ? ' (fechado)' : ''}</option>`).join('');
   let body = '';
-  try { body = ({ painel, vendas: tabVendas, registros: tabRegistros, param: tabParam, base: tabBase, resumo: tabResumo, cad: tabCad, backup: tabBackup })[S.tab](); }
+  try { body = ({ painel, vendas: tabVendas, registros: tabRegistros, param: tabParam, base: tabBase, resumo: tabResumo, ret: tabRet, cad: tabCad, backup: tabBackup })[S.tab](); }
   catch (e) { body = `<div class="msg err">Erro ao montar a tela: ${esc(e.message)}</div>`; console.error(e); }
   const fl = S.flash ? `<div class="msg ${S.flash.t}"><div>${S.flash.m}</div><button class="btn sm" data-act="flashOff">Fechar</button></div>` : '';
   app.innerHTML = `
@@ -753,6 +753,45 @@ function tabBase() {
     ${items.length > show.length ? `<div style="margin-top:8px"><button class="btn" data-act="maisBase">Mostrar mais (${items.length - show.length} restantes)</button></div>` : ''}</div>`;
 }
 
+/* ---------- RETENCAO DO DIRETOR ---------- */
+function retCalc() {
+  const R = S.ret || { pct: 0, ini: '2026-11-01', pagos: [] };
+  const seen = new Set(), by = {};
+  S.vendas.slice().sort((x, y) => x.comp.localeCompare(y.comp)).forEach(v => {
+    if (v.sit === 'Cancelado' || v.origem === 'Manual' || v.comp < R.ini) return;
+    const k = String(v.pv); if (seen.has(k)) return; seen.add(k);
+    const g = by[v.comp] = by[v.comp] || { comp: v.comp, n: 0, vv: 0 };
+    g.n++; g.vv += v.j || 0;
+  });
+  let acum = 0;
+  const linhas = Object.values(by).sort((x, y) => x.comp.localeCompare(y.comp)).map(g => { const ret = Calc.r2(g.vv * (R.pct || 0)); acum = Calc.r2(acum + ret); return { comp: g.comp, n: g.n, vv: Calc.r2(g.vv), ret, acum }; });
+  const total = linhas.length ? linhas[linhas.length - 1].acum : 0;
+  const pago = Calc.r2((R.pagos || []).reduce((s, p) => s + (p.valor || 0), 0));
+  return { R, linhas, total, pago, saldo: Calc.r2(total - pago) };
+}
+function retDoc(r) {
+  const nome = esc(S.cfgNomes.dir);
+  return `<div class="rep"><h2>Relatório de retenção · ${nome}</h2><p>Percentual de retenção: ${pc(r.R.pct, 4)} do VV Original das vendas ativas, a partir de ${compLabel(r.R.ini)}.</p>
+  <table style="width:100%;border-collapse:collapse" border="1" cellpadding="4"><thead><tr><th>Competência</th><th>Vendas</th><th>VV Original</th><th>Retenção do mês</th><th>Acumulado</th></tr></thead><tbody>${r.linhas.map(l => `<tr><td>${compLabel(l.comp)}</td><td style="text-align:right">${l.n}</td><td style="text-align:right">${num(l.vv)}</td><td style="text-align:right">${num(l.ret)}</td><td style="text-align:right">${num(l.acum)}</td></tr>`).join('')}</tbody></table>
+  ${(r.R.pagos || []).length ? `<h3>Pagamentos de retenção</h3><table style="width:100%;border-collapse:collapse" border="1" cellpadding="4"><thead><tr><th>Data</th><th>Observação</th><th>Valor pago</th></tr></thead><tbody>${r.R.pagos.map(p => `<tr><td>${esc(p.dt || '')}</td><td>${esc(p.obs || '')}</td><td style="text-align:right">${num(p.valor)}</td></tr>`).join('')}</tbody></table>` : ''}
+  <p><b>Retenção acumulada ${num(r.total)} · Já paga ${num(r.pago)} · Saldo a pagar ${brl(r.saldo)}</b></p></div>`;
+}
+function tabRet() {
+  const r = retCalc(), R = r.R;
+  const mopts = months().filter(m => m >= '2026-01-01').map(m => `<option value="${m}" ${m === R.ini ? 'selected' : ''}>${compLabel(m)}</option>`).join('');
+  return `<div class="card"><h2>Retenção do diretor ${esc(S.cfgNomes.dir)}</h2>
+    <p class="muted small">Percentual extra do diretor, calculado sobre o VV Original de todas as vendas ativas (sem canceladas), de todos os meses a partir da competência inicial. Não entra no relatório mensal: fica acumulado aqui até ser pago. Vendas lançadas manualmente e PVs repetidos em outro mês não contam de novo.</p>
+    <div class="row"><label>% de retenção <input type="text" id="retPct" value="${String(+((R.pct || 0) * 100).toFixed(4)).replace('.', ',')}" style="width:90px"></label>
+    <label>A partir de <select id="retIni">${mopts}</select></label><button class="btn primary" data-act="salvarRet">Salvar</button></div></div>
+  <div class="card"><h2>Acumulado por mês</h2>
+    <div class="grid tiles"><div class="tile"><div class="k">Retenção acumulada</div><div class="v">${brl(r.total)}</div></div><div class="tile"><div class="k">Já paga</div><div class="v">${brl(r.pago)}</div></div><div class="tile"><div class="k">Saldo a pagar</div><div class="v">${brl(r.saldo)}</div></div></div>
+    <div class="tbl" style="margin-top:10px"><table><thead><tr><th>Competência</th><th class="n">Vendas</th><th class="n">VV Original</th><th class="n">Retenção do mês</th><th class="n">Acumulado</th></tr></thead><tbody>${r.linhas.map(l => `<tr><td>${compLabel(l.comp)}</td><td class="n">${l.n}</td><td class="n">${num(l.vv)}</td><td class="n">${num(l.ret)}</td><td class="n">${num(l.acum)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Sem vendas a partir da competência inicial.</td></tr>'}</tbody></table></div>
+    <div class="row" style="margin-top:10px"><button class="btn" data-act="baixaRet">Baixar relatório de retenção</button></div></div>
+  <div class="card"><h2>Pagamentos de retenção</h2>
+    <div class="tbl"><table><thead><tr><th>Data</th><th>Observação</th><th class="n">Valor pago</th><th></th></tr></thead><tbody>${(R.pagos || []).map(p => `<tr><td>${esc(p.dt || '')}</td><td>${esc(p.obs || '')}</td><td class="n">${num(p.valor)}</td><td><button class="btn danger sm" data-act="delPagoRet" data-v="${p.id}">Excluir</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhum pagamento registrado.</td></tr>'}</tbody></table></div>
+    <div class="row" style="margin-top:10px"><input type="text" id="rpDt" placeholder="Data (dd/mm/aaaa)" style="width:150px"><input type="text" id="rpObs" placeholder="Observação" style="width:260px"><input type="text" id="rpVal" placeholder="Valor pago (R$)" style="width:140px"><button class="btn" data-act="addPagoRet">Registrar pagamento</button></div></div>`;
+}
+
 /* ---------- RESUMOS E RELATORIOS ---------- */
 const GRUPOS = [['interno', 'Corretores internos'], ['imob', 'Imobiliárias'], ['coord', 'Coordenador'], ['dir', 'Diretor'], ['sem', 'Sem tipo']];
 function listaGrupo(b, g) {
@@ -841,7 +880,7 @@ function tabCad() {
 
 /* ---------- BACKUP ---------- */
 function backupJson() {
-  return JSON.stringify({ gerado_em: new Date().toISOString(), vendas: S.vendas, parametros: S.params, premiacao: S.premios, corretores: S.corr, empreendimentos_depara: S.depara, registros: S.regsInfo, coord_dir_modo: S.modos, fechamentos: S.fechDocs, config: { cfg: S.cfg, nomes: S.cfgNomes } }, null, 1);
+  return JSON.stringify({ gerado_em: new Date().toISOString(), vendas: S.vendas, parametros: S.params, premiacao: S.premios, corretores: S.corr, empreendimentos_depara: S.depara, registros: S.regsInfo, coord_dir_modo: S.modos, fechamentos: S.fechDocs, config: { cfg: S.cfg, nomes: S.cfgNomes, unid: S.unid, ret: S.ret } }, null, 1);
 }
 function arquivoLista() {
   const l = Object.values(S.fechDocs).sort((a, b) => a.comp.localeCompare(b.comp));
@@ -1025,6 +1064,18 @@ document.addEventListener('click', async e => {
       const ok = await mut('Excluindo…', () => { S.vendas = S.vendas.filter(x => x.id !== v0.id); }, ['vendas:' + v0.comp]);
       if (ok) { S.flash = { t: 'ok', m: `Venda ${esc(v0.pv)} excluída.` }; render(); }
       break; }
+    case 'salvarRet': {
+      const pn = pNum(String((document.getElementById('retPct') || {}).value || '').trim()); const ini = (document.getElementById('retIni') || {}).value;
+      if (pn == null || isNaN(pn) || pn < 0 || pn > 100) { S.flash = { t: 'err', m: 'Percentual inválido. Use um número como 0,1 (para 0,1%).' }; render(); break; }
+      const ok = await mut('Salvando…', () => { S.ret = Object.assign({ pagos: [] }, S.ret, { pct: pn / 100, ini: ini || '2026-11-01' }); }, ['cfg']);
+      if (ok) { S.flash = { t: 'ok', m: 'Retenção do diretor salva.' }; render(); } break; }
+    case 'addPagoRet': {
+      const g = id => String((document.getElementById(id) || {}).value || '').trim(); const val = parseNum(g('rpVal'));
+      if (!val || val <= 0) { S.flash = { t: 'err', m: 'Informe o valor pago.' }; render(); break; }
+      const ok = await mut('Registrando…', () => { S.ret = Object.assign({ pct: 0, ini: '2026-11-01' }, S.ret); S.ret.pagos = (S.ret.pagos || []).concat([{ id: nid(), dt: g('rpDt'), obs: g('rpObs'), valor: val }]); }, ['cfg']);
+      if (ok) { S.flash = { t: 'ok', m: 'Pagamento de retenção registrado.' }; render(); } break; }
+    case 'delPagoRet': { if (!confirm('Excluir este pagamento de retenção?')) break; const ok = await mut('Excluindo…', () => { S.ret.pagos = (S.ret.pagos || []).filter(p => String(p.id) !== String(v)); }, ['cfg']); if (ok) render(); break; }
+    case 'baixaRet': { await baixar('retencao_diretor.html', docHtml([retDoc(retCalc())], 'Relatório de retenção do diretor')); break; }
     case 'limparVendas': S.prevV = null; S.pasteV = ''; render(); break;
     case 'gravarVendas': await gravarVendas(); break;
     case 'analisarRegs': analisarRegs(); render(); break;

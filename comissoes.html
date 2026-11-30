@@ -256,7 +256,7 @@ const S = {
   vendas: [], params: [], premios: [], corr: [], depara: [], regs: new Set(), regsInfo: [], modos: {}, fech: {}, fechInfo: {}, fechDocs: {}, vch: {}, rch: 0, can: true, owner: false, dbEmpty: false,
   cfg: { lanc: 0.8, est: 0.5, imob: 0.5 }, cfgNomes: { coord: 'JOSÉ EDUARDO CORTEZ', dir: 'CALIXTO NETO' },
   pasteV: '', pasteR: '', prevV: null, prevR: null,
-  baseFilter: { comp: 'sel', q: '', soPend: false, lim: 150 }, grupo: 'interno', verKey: null, loaded: false, loadErr: null
+  baseFilter: { comp: 'sel', q: '', soPend: false, lim: 150, sk: null, sd: 1 }, grupo: 'interno', verKey: null, loaded: false, loadErr: null
 };
 let ENG = null;
 
@@ -691,6 +691,10 @@ function tabBase() {
     if (!q) return true;
     return [x.v.pv, x.v.cliente, x.v.cpf, x.v.corretor, x.c.benef, x.v.emp].join(' ').toLowerCase().includes(q);
   });
+  if (f.sk) {
+    const acc = { pv: x => +x.v.pv || 0, comp: x => x.v.comp, emp: x => x.v.emp, tip: x => x.v.tip, cliente: x => x.v.cliente, cpf: x => x.v.cpf, corretor: x => x.v.corretor, imob: x => x.v.imobiliaria, tipo: x => x.c.tipo, reg: x => x.c.reg, j: x => x.v.j, pct: x => x.c.pct, com: x => x.c.com, ato: x => x.c.atoPct, agora: x => x.c.agora, pend: x => x.c.pend, prem: x => x.c.prem, alerta: x => x.c.alerta, sit: x => x.v.sit }[f.sk];
+    if (acc) items.sort((p, q2) => { let u = acc(p), w = acc(q2); const un = u == null || u === '', wn = w == null || w === ''; if (un || wn) return un && wn ? 0 : un ? 1 : -1; const nu = typeof u === 'number', nw = typeof w === 'number'; if (nu !== nw) return nu ? -1 : 1; const r = nu ? u - w : String(u).localeCompare(String(w), 'pt-BR', { numeric: true }); return r * f.sd; });
+  }
   const show = items.slice(0, f.lim);
   const closedRow = v => !!v.fechado_em && v.origem !== 'Histórico';
   const rowHtml = ({ v, c }) => {
@@ -701,6 +705,7 @@ function tabBase() {
     <td>${esc(c.tipo)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${typeof c.pct === 'number' ? pc(c.pct) : esc(c.pct)}</td><td class="n">${num(c.com)}</td><td class="n">${typeof c.atoPct === 'number' ? pc(c.atoPct, 0) : esc(c.atoPct)}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.prem)}</td><td>${al}</td>
     <td><select data-chg="venda" data-id="${v.id}" data-f="sit" ${lock ? 'disabled' : ''}>${['Ativo', 'Cancelado'].map(s => `<option ${v.sit === s ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`;
   };
+  const arr = k => f.sk === k ? (f.sd > 0 ? ' ▲' : ' ▼') : '';
   return `<div class="card"><h2>Base de vendas</h2>
     <div class="row">
       <label>Mostrar <select data-chg="bf" data-f="comp"><option value="sel" ${f.comp === 'sel' ? 'selected' : ''}>Só ${compLabel(S.comp)}</option><option value="todas" ${f.comp === 'todas' ? 'selected' : ''}>Todos os meses</option></select></label>
@@ -708,7 +713,7 @@ function tabBase() {
       <label><input type="checkbox" data-chg="bf" data-f="soPend" ${f.soPend ? 'checked' : ''}> Só com alerta</label>
       <span class="muted small">${items.length} linha(s)</span></div>
     <p class="muted small">Informe a imobiliária para os corretores que exigem (JOSÉ EDUARDO CORTEZ e JOSÉ ANTONIO GOMES). Marque Cancelado para uma venda sair do cálculo. Linhas de meses fechados ficam travadas.</p>
-    <div class="tbl" style="max-height:640px"><table><thead><tr><th>PV</th><th>Comp.</th><th>Empreendimento</th><th>Tipologia</th><th>Cliente</th><th>CPF</th><th>Corretor</th><th>Imobiliária</th><th>Tipo</th><th>Registro</th><th class="n">VV Original</th><th class="n">% com.</th><th class="n">Comissão</th><th class="n">% ato</th><th class="n">A pagar agora</th><th class="n">Pendente</th><th class="n">Prêmio</th><th>Alerta</th><th>Situação</th></tr></thead><tbody>
+    <div class="tbl" style="max-height:640px"><table><thead><tr><th data-act="ordBase" data-v="pv" style="cursor:pointer">PV${arr('pv')}</th><th data-act="ordBase" data-v="comp" style="cursor:pointer">Comp.${arr('comp')}</th><th data-act="ordBase" data-v="emp" style="cursor:pointer">Empreendimento${arr('emp')}</th><th data-act="ordBase" data-v="tip" style="cursor:pointer">Tipologia${arr('tip')}</th><th data-act="ordBase" data-v="cliente" style="cursor:pointer">Cliente${arr('cliente')}</th><th data-act="ordBase" data-v="cpf" style="cursor:pointer">CPF${arr('cpf')}</th><th data-act="ordBase" data-v="corretor" style="cursor:pointer">Corretor${arr('corretor')}</th><th data-act="ordBase" data-v="imob" style="cursor:pointer">Imobiliária${arr('imob')}</th><th data-act="ordBase" data-v="tipo" style="cursor:pointer">Tipo${arr('tipo')}</th><th data-act="ordBase" data-v="reg" style="cursor:pointer">Registro${arr('reg')}</th><th class="n" data-act="ordBase" data-v="j" style="cursor:pointer">VV Original${arr('j')}</th><th class="n" data-act="ordBase" data-v="pct" style="cursor:pointer">% com.${arr('pct')}</th><th class="n" data-act="ordBase" data-v="com" style="cursor:pointer">Comissão${arr('com')}</th><th class="n" data-act="ordBase" data-v="ato" style="cursor:pointer">% ato${arr('ato')}</th><th class="n" data-act="ordBase" data-v="agora" style="cursor:pointer">A pagar agora${arr('agora')}</th><th class="n" data-act="ordBase" data-v="pend" style="cursor:pointer">Pendente${arr('pend')}</th><th class="n" data-act="ordBase" data-v="prem" style="cursor:pointer">Prêmio${arr('prem')}</th><th data-act="ordBase" data-v="alerta" style="cursor:pointer">Alerta${arr('alerta')}</th><th data-act="ordBase" data-v="sit" style="cursor:pointer">Situação${arr('sit')}</th></tr></thead><tbody>
     ${show.map(rowHtml).join('') || '<tr><td colspan="19" class="muted">Nada para mostrar.</td></tr>'}</tbody></table></div>
     ${items.length > show.length ? `<div style="margin-top:8px"><button class="btn" data-act="maisBase">Mostrar mais (${items.length - show.length} restantes)</button></div>` : ''}</div>`;
 }
@@ -899,6 +904,18 @@ document.addEventListener('change', async e => {
     await mut('Salvando…', () => { c[f] = f === 'exige' ? val : (val === '' ? null : val); }, ['corr']);
   }
 });
+document.addEventListener('click', e => {
+  const th = e.target.closest && e.target.closest('th'); if (!th || th.dataset.act || th.closest('.paper')) return;
+  const tb = th.closest('table'); const body = tb && tb.tBodies[0]; if (!body) return;
+  const idx = th.cellIndex, dir = th.dataset.sd === '1' ? -1 : 1;
+  tb.querySelectorAll('th').forEach(x => { delete x.dataset.sd; x.textContent = x.textContent.replace(/ [▲▼]$/, ''); });
+  th.dataset.sd = dir === 1 ? '1' : '-1'; th.textContent += dir === 1 ? ' ▲' : ' ▼';
+  const cv = r => { const c = r.cells[idx]; if (!c) return ''; const i = c.querySelector('input,select'); return String(i ? i.value : c.textContent).trim(); };
+  const nm = s => { const t = s.replace(/[R$\s%]/g, ''); if (!/^-?[\d.]+(,\d+)?$/.test(t)) return NaN; return /,/.test(t) ? parseFloat(t.replace(/\./g, '').replace(',', '.')) : parseFloat(t); };
+  const rows = [...body.rows], fixed = rows.filter(r => r.classList.contains('tot')), vr = rows.filter(r => !r.classList.contains('tot'));
+  vr.sort((p, q) => { const u = cv(p), w = cv(q); if (u === '' || w === '') return u === w ? 0 : u === '' ? 1 : -1; const nu = nm(u), nw = nm(w); const r = !isNaN(nu) && !isNaN(nw) ? nu - nw : u.localeCompare(w, 'pt-BR', { numeric: true }); return r * dir; });
+  vr.concat(fixed).forEach(r => body.appendChild(r));
+});
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act, v = t.dataset.v; if (a === 'irComp') e.preventDefault();
@@ -913,6 +930,7 @@ document.addEventListener('click', async e => {
     case 'sair': if (window.__supa) { await window.__supa.auth.signOut(); location.href = 'index.html'; } break;
     case 'analisarVendas': analisarVendas(); render(); break;
     case 'apagarMes': { const n = S.vendas.filter(v => v.comp === S.comp && v.origem === 'Importação' && !v.fechado_em).length; if (S.fech[S.comp] || !n) break; if (!confirm(`Apagar ${n} venda(s) importadas de ${compLabel(S.comp)}? Isso não pode ser desfeito (depois você cola o relatório corrigido).`)) break; const M = S.comp; const ok = await mut('Apagando…', () => { S.vendas = S.vendas.filter(v => !(v.comp === M && v.origem === 'Importação' && !v.fechado_em)); }, ['vendas:' + M]); if (ok) { S.flash = { t: 'ok', m: `${n} venda(s) de ${compLabel(M)} apagadas. Cole o relatório corrigido e grave de novo.` }; render(); } break; }
+    case 'ordBase': { const f = S.baseFilter; if (f.sk === v) f.sd = -f.sd; else { f.sk = v; f.sd = 1; } render(); break; }
     case 'limparVendas': S.prevV = null; S.pasteV = ''; render(); break;
     case 'gravarVendas': await gravarVendas(); break;
     case 'analisarRegs': analisarRegs(); render(); break;

@@ -146,8 +146,9 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       let pctnr;
       if (reg === 'Não') pctnr = isNum(v.s_pnr) ? v.s_pnr : (one ? (Pc[0].pctnr == null ? 0 : Pc[0].pctnr) : 'VERIFICAR');
       else pctnr = 1;
-      const agora = cancel ? 0 : (reg === 'Não' ? (isNum(pctnr) ? r2(ato * pctnr) : 0) : ato);
-      const pend = cancel ? 0 : r2(ato - agora);
+      // sem registro: paga-se pctnr sobre a COMISSAO TOTAL e o restante fica pendente ate o registro
+      const agora = cancel ? 0 : (reg === 'Não' ? (isNum(pctnr) ? r2(com * pctnr) : 0) : ato);
+      const pend = cancel ? 0 : (reg === 'Não' ? r2(com - agora) : r2(ato - agora));
 
       // premiacao
       let prem = 0;

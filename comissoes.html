@@ -153,7 +153,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       let prem = 0;
       if (isNum(v.s_prem)) prem = v.s_prem;
       else if (!cancel) {
-        const rules = (rulesByComp[v.comp] || []).slice(0, 3);
+        const rules = (rulesByComp[v.comp] || []);
         const pool = byComp[v.comp] || [];
         for (const ru of rules) {
           if (ru.emp && ru.emp !== v.emp) continue;
@@ -647,7 +647,7 @@ function tabParam() {
     <div class="row" style="margin-top:8px"><button class="btn" data-act="addParam">Adicionar linha</button><button class="btn" data-act="copyParam">Copiar parâmetros do mês anterior</button></div>
   </div>
   <div class="card"><h2>Premiação em ${compLabel(S.comp)}</h2>
-    <p class="muted small">Até 3 regras por mês. Ao atingir a meta mínima de vendas (por corretor ou por empreendimento), cada venda ganha o adicional. Deixe o empreendimento em branco para valer para todos. Em "Vale para", escolha Interno ou Imobiliária para a regra valer só para esse tipo de beneficiário (e só contar as vendas dele na meta). Em Tipologia (última coluna do relatório de vendas, como Garden), a regra só vale para vendas dessa tipologia e só conta essas vendas na meta. Para pagar o adicional em toda venda Garden, use meta mínima 1.</p>
+    <p class="muted small">Sem limite de regras por mês; todas as que se aplicam à venda são somadas. Ao atingir a meta mínima de vendas (por corretor ou por empreendimento), cada venda ganha o adicional. Deixe o empreendimento em branco para valer para todos. Em "Vale para", escolha Interno ou Imobiliária para a regra valer só para esse tipo de beneficiário (e só contar as vendas dele na meta). Em Tipologia (última coluna do relatório de vendas, como Garden), a regra só vale para vendas dessa tipologia e só conta essas vendas na meta. Para pagar o adicional em toda venda Garden, use meta mínima 1.</p>
     <div class="tbl"><table><thead><tr><th>Conta vendas por</th><th>Empreendimento</th><th>Vale para</th><th>Tipologia</th><th>Meta mínima</th><th>Adicional</th><th>Valor (% ou R$)</th><th></th></tr></thead><tbody>
     ${prs.map(p => `<tr><td><select data-chg="prem" data-id="${p.id}" data-f="escopo">${['Corretor', 'Empreendimento'].map(e => `<option ${p.escopo === e ? 'selected' : ''}>${e}</option>`).join('')}</select></td>
       <td><select data-chg="prem" data-id="${p.id}" data-f="emp"><option value=""></option>${emps.map(e => `<option ${p.emp === e ? 'selected' : ''}>${esc(e)}</option>`).join('')}</select></td>
@@ -658,7 +658,7 @@ function tabParam() {
       <td><input type="text" data-chg="prem" data-id="${p.id}" data-f="valor" value="${p.valor == null ? '' : (p.tipo === '% do VV Original' ? (p.valor * 100).toString().replace('.', ',') : p.valor.toString().replace('.', ','))}" style="width:90px"></td>
       <td><button class="btn sm danger" data-act="delPrem" data-id="${p.id}">Excluir</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Sem premiação neste mês.</td></tr>'}
     </tbody></table></div>
-    <div class="row" style="margin-top:8px"><button class="btn" data-act="addPrem" ${prs.length >= 3 ? 'disabled' : ''}>Adicionar regra</button><button class="btn" data-act="copyPrem">Copiar regras do mês anterior</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn" data-act="addPrem" >Adicionar regra</button><button class="btn" data-act="copyPrem">Copiar regras do mês anterior</button></div>
   </div>
   <div class="card"><h2>Coordenador e diretor em ${compLabel(S.comp)}</h2>
     <p class="muted small">Coordenador ${esc(S.cfgNomes.coord)} e diretor ${esc(S.cfgNomes.dir)}. No modo 100%, o valor devido é pago integralmente. No modo "Por contrato registrado", as vendas sem registro pagam só o percentual abaixo e o saldo é pago quando o contrato for registrado.</p>
@@ -953,7 +953,7 @@ document.addEventListener('click', async e => {
     case 'copyPrem': {
       const prev = [...new Set(S.premios.map(p => p.comp))].filter(c => c < S.comp).sort().pop();
       if (!prev) { S.flash = { t: 'err', m: 'Não há mês anterior com premiação.' }; render(); break; }
-      await mut('Copiando…', () => { const falta = 3 - S.premios.filter(p => p.comp === S.comp).length; S.premios.filter(p => p.comp === prev).slice(0, Math.max(0, falta)).forEach(p => S.premios.push({ ...p, id: nid(), comp: S.comp })); }, ['premios']); break;
+      await mut('Copiando…', () => { S.premios.filter(p => p.comp === prev).forEach(p => S.premios.push({ ...p, id: nid(), comp: S.comp })); }, ['premios']); break;
     }
     case 'saveModo': {
       const pctnr = (pNum(val('mdPct')) || 0) / 100, pcc = (pNum(val('mdPc')) ?? 0.28) / 100, pd = (pNum(val('mdPd')) ?? 0.12) / 100;

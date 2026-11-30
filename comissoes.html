@@ -127,7 +127,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
     function live(v) {
       const cancel = v.sit === 'Cancelado';
       const benef = benefOf(v);
-      const tipo = tipoOf(benef);
+      const tipo = (v.tipo_man === 'Interno' || v.tipo_man === 'Imobiliária') ? v.tipo_man : tipoOf(benef);
       const Pm = paramMatch(v, tipo);
       const Pc = Pm.filter(p => p.pct != null);
       const one = Pc.length === 1;
@@ -162,7 +162,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
           if (ru.pub && ru.pub !== tipo) continue;
           const n = pool.filter(x =>
             (ru.tip ? normTip(x.v.tip) === normTip(ru.tip) : true) &&
-            (ru.pub ? tipoOf(x.b) === ru.pub : true) &&
+            (ru.pub ? ((x.v.tipo_man === 'Interno' || x.v.tipo_man === 'Imobiliária') ? x.v.tipo_man : tipoOf(x.b)) === ru.pub : true) &&
             (ru.escopo === 'Corretor' ? x.b === benef : true) &&
             (ru.emp ? x.v.emp === ru.emp : (ru.escopo === 'Empreendimento' ? x.v.emp === v.emp : true))
           ).length;
@@ -206,10 +206,11 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       ).map(v => ({ v, c: calc(v) })).filter(x => x.c.pend > 0 || x.c.coordP > 0 || x.c.dirP > 0);
 
       const by = new Map();
-      const get = (b, t) => { if (!by.has(b)) by.set(b, { benef: b, tipo: t, n: 0, vv: 0, com: 0, ato: 0, ret: 0, agora: 0, pend: 0, pendReg: 0, prem: 0, total: 0, rows: [], carry: [] }); return by.get(b); };
+      const gk = x => (x.v.tipo_man === 'Interno' || x.v.tipo_man === 'Imobiliária') && x.v.tipo_man !== tipoOf(x.c.benef) ? x.c.benef + '|' + x.v.tipo_man : x.c.benef;
+      const get = (b, t, k0) => { const k = k0 || b; if (!by.has(k)) by.set(k, { key: k, benef: b, tipo: t, n: 0, vv: 0, com: 0, ato: 0, ret: 0, agora: 0, pend: 0, pendReg: 0, prem: 0, total: 0, rows: [], carry: [] }); return by.get(k); };
       const tot = { n: 0, vv: 0, com: 0, ato: 0, ret: 0, agora: 0, pend: 0, pendReg: 0, prem: 0, total: 0, vvAtivo: 0, alertas: {} };
       rows.forEach(x => {
-        const g = get(x.c.benef, x.c.tipo);
+        const g = get(x.c.benef, x.c.tipo, gk(x));
         g.rows.push(x);
         if (x.v.sit === 'Cancelado') return;
         g.n++; g.vv += x.v.j; g.com += x.c.com; g.ato += x.c.ato; g.ret += x.c.ret; g.agora += x.c.agora; g.pend += x.c.pend; g.prem += x.c.prem;
@@ -217,7 +218,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
         if (x.c.alerta) tot.alertas[x.c.alerta] = (tot.alertas[x.c.alerta] || 0) + 1;
       });
       carry.forEach(x => {
-        const g = get(x.c.benef, x.c.tipo);
+        const g = get(x.c.benef, x.c.tipo, gk(x));
         g.carry.push(x); g.pendReg += x.c.pend; tot.pendReg += x.c.pend;
       });
       by.forEach(g => { ['vv', 'com', 'ato', 'ret', 'agora', 'pend', 'pendReg', 'prem'].forEach(k => g[k] = r2(g[k])); g.total = r2(g.agora + g.pendReg + g.prem); });
@@ -502,6 +503,10 @@ function painel() {
 
 /* ---------- IMPORTAR VENDAS ---------- */
 const manIn = (v, f, calc, lock) => { const man = typeof v[f] === 'number'; const txt = typeof calc === 'number' ? String(+(calc * 100).toFixed(4)).replace('.', ',') : String(calc == null ? '' : calc); return `<input type="text" inputmode="decimal" data-chg="venda" data-id="${v.id}" data-f="${f}" value="${man ? String(+(v[f] * 100).toFixed(4)).replace('.', ',') : ''}" placeholder="${esc(txt)}" title="${man ? 'Percentual informado manualmente. Apague para voltar ao automático.' : 'Automático. Digite um percentual (ex.: 2,5) para informar manualmente.'}" ${lock ? 'disabled' : ''} style="width:64px;text-align:right${man ? ';border-color:#7a2fb3;background:#f6eefc' : ''}">`; };
+function tipoSel(v, c, lock) {
+  const man = v.tipo_man === 'Interno' || v.tipo_man === 'Imobiliária';
+  return `<select data-chg="venda" data-id="${v.id}" data-f="tipo_man" ${lock ? 'disabled' : ''} title="${man ? 'Tipo informado manualmente' : 'Tipo vindo do cadastro do corretor. Escolha para sobrepor.'}" style="${man ? 'border-color:#7a2fb3;background:#f6eefc;' : ''}${!man && c.tipo === 'A CADASTRAR' ? 'border-color:#c0392b;' : ''}"><option value="">${man ? 'Automático' : esc(c.tipo)}</option>${['Interno', 'Imobiliária'].map(t => `<option value="${t}" ${v.tipo_man === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+}
 function tabVendas() {
   const closed = !!S.fech[S.comp];
   const nImp = closed ? 0 : S.vendas.filter(v => v.comp === S.comp && v.origem === 'Importação' && !v.fechado_em).length;
@@ -511,7 +516,7 @@ function tabVendas() {
     const sumAg = L.reduce((s, x) => s + (x.v.sit === 'Cancelado' ? 0 : x.c.agora), 0);
     return `<div class="card"><h2>Vendas importadas em ${compLabel(S.comp)} (${L.length})</h2><p class="muted small">Confira o que foi gravado e ajuste aqui. Digite um percentual nos campos de % (ex.: 2,5) para sobrepor o automático; apague para voltar ao automático. O botão Editar abre todos os campos da venda. Clique no título de uma coluna para ordenar.</p>
     <div class="tbl" style="max-height:560px"><table><thead><tr><th data-act="noop"></th><th>PV</th><th>Empreendimento</th><th>Cliente</th><th>CPF</th><th>Corretor</th><th>Tipo</th><th>Registro</th><th class="n">VV Original</th><th class="n">% com.</th><th class="n">Comissão</th><th class="n">% ato</th><th class="n">% s/ registro</th><th class="n">A pagar agora</th><th class="n">Pendente</th><th>Alerta</th></tr></thead><tbody>
-    ${L.map(({ v, c }) => { const lock = !!v.fechado_em && v.origem !== 'Histórico'; return `<tr style="${v.sit === 'Cancelado' ? 'opacity:.5' : ''}"><td>${lock ? '' : `<button class="btn sm" data-act="editVenda" data-v="${v.id}">Editar</button>`}</td><td>${esc(v.pv)}</td><td>${esc(v.emp)}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td><td>${esc(c.tipo)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td>${c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : ''}</td></tr>`; }).join('')}
+    ${L.map(({ v, c }) => { const lock = !!v.fechado_em && v.origem !== 'Histórico'; return `<tr style="${v.sit === 'Cancelado' ? 'opacity:.5' : ''}"><td>${lock ? '' : `<button class="btn sm" data-act="editVenda" data-v="${v.id}">Editar</button>`}</td><td>${esc(v.pv)}</td><td>${esc(v.emp)}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td><td>${tipoSel(v, c, lock)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td>${c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : ''}</td></tr>`; }).join('')}
     <tr class="tot"><td></td><td colspan="12">Total a pagar agora (sem cancelados)</td><td class="n">${num(sumAg)}</td><td></td><td></td></tr></tbody></table></div></div>`;
   })() : '';
   const pv = S.prevV;
@@ -720,7 +725,7 @@ function tabBase() {
     const al = c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : '';
     return `<tr><td>${lock ? '' : `<button class="btn sm" data-act="editVenda" data-v="${v.id}">Editar</button>`}</td><td>${esc(v.pv)}</td><td>${compLabel(v.comp)}</td><td>${esc(v.emp)}</td><td>${esc(v.tip || '')}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td>
     <td><input type="text" data-chg="venda" data-id="${v.id}" data-f="imobiliaria" value="${esc(v.imobiliaria || '')}" ${lock ? 'disabled' : ''} style="width:170px" placeholder="${c.alerta === 'Informar imobiliária' ? 'Informar' : ''}"></td>
-    <td>${esc(c.tipo)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.prem)}</td><td>${al}</td>
+    <td>${tipoSel(v, c, lock)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.prem)}</td><td>${al}</td>
     <td><select data-chg="venda" data-id="${v.id}" data-f="sit" ${lock ? 'disabled' : ''}>${['Ativo', 'Cancelado'].map(s => `<option ${v.sit === s ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`;
   };
   const arr = k => f.sk === k ? (f.sd > 0 ? ' ▲' : ' ▼') : '';
@@ -758,7 +763,7 @@ function tabResumo() {
     const l = listaGrupo(b, g).sort((a, c) => a.benef.localeCompare(c.benef, 'pt-BR'));
     const t = l.reduce((a, x) => { ['n', 'vv', 'com', 'ato', 'agora', 'pend', 'pendReg', 'prem', 'total'].forEach(k => a[k] = (a[k] || 0) + x[k]); return a; }, {});
     tabela = `<div class="tbl"><table><thead><tr><th>Beneficiário</th><th class="n">Vendas</th><th class="n">VV Original</th><th class="n">Comissão</th><th class="n">No ato</th><th class="n">A pagar agora</th><th class="n">Pendente</th><th class="n">Saldo regularizado</th><th class="n">Premiação</th><th class="n">Total a pagar</th><th></th></tr></thead><tbody>
-    ${l.map(x => `<tr><td>${esc(x.benef)}</td><td class="n">${x.n}</td><td class="n">${num(x.vv)}</td><td class="n">${num(x.com)}</td><td class="n">${num(x.ato)}</td><td class="n">${num(x.agora)}</td><td class="n">${num(x.pend)}</td><td class="n">${num(x.pendReg)}</td><td class="n">${num(x.prem)}</td><td class="n">${num(x.total)}</td><td><button class="btn sm" data-act="ver" data-v="${esc(x.benef)}">Ver relatório</button></td></tr>`).join('') || '<tr><td colspan="11" class="muted">Ninguém neste grupo em ' + compLabel(S.comp) + '.</td></tr>'}
+    ${l.map(x => `<tr><td>${esc(x.benef)}</td><td class="n">${x.n}</td><td class="n">${num(x.vv)}</td><td class="n">${num(x.com)}</td><td class="n">${num(x.ato)}</td><td class="n">${num(x.agora)}</td><td class="n">${num(x.pend)}</td><td class="n">${num(x.pendReg)}</td><td class="n">${num(x.prem)}</td><td class="n">${num(x.total)}</td><td><button class="btn sm" data-act="ver" data-v="${esc(x.key || x.benef)}">Ver relatório</button></td></tr>`).join('') || '<tr><td colspan="11" class="muted">Ninguém neste grupo em ' + compLabel(S.comp) + '.</td></tr>'}
     <tr class="tot"><td>Total do grupo</td><td class="n">${t.n || 0}</td><td class="n">${num(t.vv)}</td><td class="n">${num(t.com)}</td><td class="n">${num(t.ato)}</td><td class="n">${num(t.agora)}</td><td class="n">${num(t.pend)}</td><td class="n">${num(t.pendReg)}</td><td class="n">${num(t.prem)}</td><td class="n">${num(t.total)}</td><td></td></tr></tbody></table></div>
     <div class="row" style="margin-top:10px"><button class="btn" data-act="baixaCsv">Baixar resumo (CSV)</button><button class="btn" data-act="baixaGrupo">Baixar relatórios do grupo (um arquivo, uma página por pessoa)</button></div>`;
   }
@@ -975,6 +980,7 @@ document.addEventListener('click', async e => {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         ${f('evPv', 'PV', v0.pv)}${f('evEmp', 'Empreendimento', v0.emp)}${f('evBl', 'BL', v0.bl)}${f('evAp', 'AP', v0.ap)}
         ${f('evCli', 'Cliente', v0.cliente)}${f('evCpf', 'CPF', v0.cpf || '')}${f('evCor', 'Corretor', v0.corretor)}${f('evImob', 'Imobiliária', v0.imobiliaria || '')}
+        <label style="display:block;font-size:12px;color:var(--muted)">Tipo (vazio = pelo cadastro do corretor)<select id="evTipo" style="width:100%;display:block"><option value="">Automático</option>${['Interno', 'Imobiliária'].map(t => `<option ${v0.tipo_man === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label><span></span>
         ${f('evVv', 'VV Original (R$)', typeof v0.j === 'number' ? v0.j.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '')}${f('evPar', 'Parcelas', v0.parcelamento)}${f('evTip', 'Tipologia', v0.tip || '')}<span></span>
         ${f('evPct', '% comissão manual (vazio = automático)', pcv(v0.s_pct))}${f('evAto', '% no ato manual (vazio = automático)', pcv(v0.s_ato))}
         ${f('evPnr', '% pago sem registro manual (vazio = automático)', pcv(v0.s_pnr))}${f('evPrem', 'Premiação manual R$ (vazio = automático)', typeof v0.s_prem === 'number' ? String(v0.s_prem).replace('.', ',') : '')}
@@ -992,7 +998,7 @@ document.addEventListener('click', async e => {
       S.modal = null;
       const ok = await mut('Salvando venda…', () => {
         if (!S.corr.some(x => x.nome === cor)) { S.corr.push({ nome: cor, nome_padrao: cor, tipo: null, exige: false }); S.corr.sort((p, q) => p.nome.localeCompare(q.nome)); }
-        Object.assign(v0, { pv, emp: empCanon(g('evEmp')), bl: g('evBl'), ap: g('evAp'), cliente: g('evCli'), cpf: fmtCpf(g('evCpf')) || null, corretor: cor, imobiliaria: g('evImob') || null, j: vv, vv: v0.origem === 'Manual' ? vv : v0.vv, parcelamento: g('evPar'), tip: g('evTip') || null, s_pct: pct.v == null ? null : pct.v / 100, s_ato: ato.v == null ? null : ato.v / 100, s_pnr: pnr.v == null ? null : pnr.v / 100, s_prem: prem.v });
+        Object.assign(v0, { pv, emp: empCanon(g('evEmp')), bl: g('evBl'), ap: g('evAp'), cliente: g('evCli'), cpf: fmtCpf(g('evCpf')) || null, corretor: cor, imobiliaria: g('evImob') || null, j: vv, vv: v0.origem === 'Manual' ? vv : v0.vv, parcelamento: g('evPar'), tip: g('evTip') || null, s_pct: pct.v == null ? null : pct.v / 100, s_ato: ato.v == null ? null : ato.v / 100, s_pnr: pnr.v == null ? null : pnr.v / 100, s_prem: prem.v, tipo_man: g('evTipo') || null });
       }, ['corr', 'vendas:' + v0.comp]);
       if (ok) { S.flash = { t: 'ok', m: `Venda ${esc(pv)} atualizada.` }; render(); }
       break; }
@@ -1043,7 +1049,7 @@ document.addEventListener('click', async e => {
     case 'ver': S.verKey = v; render(); break;
     case 'fechaVer': S.verKey = null; render(); break;
     case 'baixaUm': { const b = B(); await baixar(`comissao_${slug(S.verKey)}_${S.comp.slice(0, 7)}.html`, docHtml([secaoHtml(b, S.verKey)], 'Demonstrativo de comissões')); break; }
-    case 'baixaGrupo': { const b = B(); const l = listaGrupo(b, S.grupo).sort((x, y) => x.benef.localeCompare(y.benef, 'pt-BR')); if (!l.length) break; await baixar(`comissoes_${S.grupo}_${S.comp.slice(0, 7)}.html`, docHtml(l.map(x => secaoHtml(b, x.benef)), 'Demonstrativos de comissões')); break; }
+    case 'baixaGrupo': { const b = B(); const l = listaGrupo(b, S.grupo).sort((x, y) => x.benef.localeCompare(y.benef, 'pt-BR')); if (!l.length) break; await baixar(`comissoes_${S.grupo}_${S.comp.slice(0, 7)}.html`, docHtml(l.map(x => secaoHtml(b, x.key || x.benef)), 'Demonstrativos de comissões')); break; }
     case 'baixaCsv': { const b = B(); const l = listaGrupo(b, S.grupo); const h = ['Beneficiario', 'Vendas', 'VV Original', 'Comissao', 'No ato', 'A pagar agora', 'Pendente', 'Saldo regularizado', 'Premiacao', 'Total a pagar']; const csv = [h.join(';')].concat(l.map(x => [x.benef, x.n, x.vv, x.com, x.ato, x.agora, x.pend, x.pendReg, x.prem, x.total].map(csvCell).join(';'))).join('\r\n'); await baixar(`resumo_${S.grupo}_${S.comp.slice(0, 7)}.csv`, '﻿' + csv); break; }
     case 'baixaBackup': case 'baixaBackupFechar': await baixar(`backup_comissoes_${new Date().toISOString().slice(0, 10)}.json`, backupJson()); break;
     case 'baixaBaseCsv': { const h = ['Competencia', 'PV', 'Empreendimento', 'Tipologia', 'Cliente', 'CPF', 'Corretor', 'Imobiliaria', 'Beneficiario', 'Tipo', 'Registro', 'VV Original', 'Comissao', 'No ato', 'A pagar agora', 'Pendente', 'Premiacao', 'Situacao']; const csv = [h.join(';')].concat(S.vendas.map(v => { const c = ENG.calc(v); return [compLabel(v.comp), v.pv, v.emp, v.tip || '', v.cliente, v.cpf || '', v.corretor, v.imobiliaria || '', c.benef, c.tipo, c.reg, v.j, c.com, c.ato, c.agora, c.pend, c.prem, v.sit].map(csvCell).join(';'); })).join('\r\n'); await baixar('base_comissoes.csv', '﻿' + csv); break; }

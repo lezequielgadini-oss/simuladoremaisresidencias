@@ -155,8 +155,11 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       if (reg === 'Não') pctnr = isNum(v.s_pnr) ? v.s_pnr : (one ? (Pc[0].pctnr == null ? 0 : Pc[0].pctnr) : 'VERIFICAR');
       else pctnr = 1;
       // sem registro: paga-se pctnr sobre a COMISSAO TOTAL e o restante fica pendente ate o registro
-      const agora = cancel ? 0 : (reg === 'Não' ? (isNum(pctnr) ? r2(com * pctnr) : 0) : ato);
-      const pend = cancel ? 0 : (reg === 'Não' ? r2(com - agora) : r2(ato - agora));
+      const agora0 = cancel ? 0 : (reg === 'Não' ? (isNum(pctnr) ? r2(com * pctnr) : 0) : ato);
+      const pend0 = cancel ? 0 : (reg === 'Não' ? r2(com - agora0) : r2(ato - agora0));
+      // flexibilizacao pendente: nada e pago (corretor, coordenador, diretor) ate o status virar OK
+      const hold = !cancel && v.flex === 'Pendente';
+      const agora = hold ? 0 : agora0;
 
       // premiacao
       let prem = 0;
@@ -179,6 +182,10 @@ const isNum = x => typeof x === 'number' && isFinite(x);
         prem = r2(prem);
       }
 
+      const premHold = hold ? prem : 0;
+      if (hold) prem = 0;
+      const pend = cancel ? 0 : (hold ? r2(pend0 + agora0 + premHold) : pend0);
+
       // coordenador e diretor (pendencia por contrato nao registrado)
       const md = S.modos[v.comp];
       let coordP = 0, dirP = 0;
@@ -186,6 +193,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
         coordP = r2(v.j * md.pc * (1 - (md.pctnr || 0)));
         dirP = r2(v.j * md.pd * (1 - (md.pctnr || 0)));
       }
+      if (hold) { const mm = md || { pc: 0.0028, pd: 0.0012 }; coordP = r2(v.j * mm.pc); dirP = r2(v.j * mm.pd); }
 
       let alerta = '';
       if (exigeImob(v) && !(v.imobiliaria && v.imobiliaria.trim())) alerta = 'Informar imobiliária';
@@ -193,7 +201,8 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       else if (pct === 'VERIFICAR' || atoPct === 'VERIFICAR' || pctnr === 'VERIFICAR') alerta = 'Parâmetro ausente ou duplicado';
       else if (reg === 'Não' && !cancel) alerta = 'Contrato não registrado';
 
-      return { benef, tipo, reg, pct, com, atoPct, ato, ret, pctnr, agora, pend, prem, coordP, dirP, alerta };
+      if (hold && (!alerta || alerta === 'Contrato não registrado')) alerta = 'Flexibilização pendente';
+      return { benef, tipo, reg, pct, com, atoPct, ato, ret, pctnr, agora, pend, prem, coordP, dirP, alerta, flex: v.flex || null };
     }
 
     function calc(v) {
@@ -209,7 +218,7 @@ const isNum = x => typeof x === 'number' && isFinite(x);
       const closed = !!S.fech[M];
       const rows = S.vendas.filter(v => v.comp === M).map(v => ({ v, c: calc(v) }));
       const carry = S.vendas.filter(v =>
-        v.fechado_em && v.origem !== 'Histórico' && v.comp < M && v.sit !== 'Cancelado' && isReg(v) &&
+        v.fechado_em && v.origem !== 'Histórico' && v.comp < M && v.sit !== 'Cancelado' && v.flex !== 'Pendente' && isReg(v) &&
         (v.pag_em === M || (!closed && !v.pag_em))
       ).map(v => ({ v, c: calc(v) })).filter(x => x.c.pend > 0 || x.c.coordP > 0 || x.c.dirP > 0);
 
@@ -402,7 +411,7 @@ async function mut(label, fn, keys) {
 /* ---------- fotografia de fechamento (arquivo imutavel mes a mes) ---------- */
 function snapshot(M, md) {
   const b = ENG.build(M);
-  const slim = v => ({ id: v.id, pv: v.pv, comp: v.comp, emp: v.emp, tip: v.tip || null, cpf: v.cpf || null, bl: v.bl, ap: v.ap, cliente: v.cliente, corretor: v.corretor, imobiliaria: v.imobiliaria || null, sit: v.sit, j: v.j, vv: v.vv, vp: v.vp, dt_pv: v.dt_pv, dt_ef: v.dt_ef, origem: v.origem });
+  const slim = v => ({ flex: v.flex || null, id: v.id, pv: v.pv, comp: v.comp, emp: v.emp, tip: v.tip || null, cpf: v.cpf || null, bl: v.bl, ap: v.ap, cliente: v.cliente, corretor: v.corretor, imobiliaria: v.imobiliaria || null, sit: v.sit, j: v.j, vv: v.vv, vp: v.vp, dt_pv: v.dt_pv, dt_ef: v.dt_ef, origem: v.origem });
   const fz = v => { try { return ENG.freeze(v); } catch (e) { return ENG.calc(v); } };
   const rows = b.rows.map(x => ({ v: slim(x.v), c: fz(x.v) }));
   const mapB = x => ({ benef: x.benef, tipo: x.tipo, n: x.n, vv: x.vv, com: x.com, ato: x.ato, agora: x.agora, pend: x.pend, pendReg: x.pendReg, prem: x.prem, total: x.total });
@@ -438,7 +447,7 @@ const isHist = c => S.fechInfo[c] && /Hist/.test(S.fechInfo[c].obs || '');
 
 /* ---------- renderizacao ---------- */
 function paintBusy() { let b = document.getElementById('busy'); if (S.busy) { if (!b) { b = document.createElement('div'); b.id = 'busy'; b.className = 'busy'; document.body.appendChild(b); } b.textContent = S.busy; } else if (b) b.remove(); }
-const TABS = [['painel', 'Painel'], ['vendas', 'Importar vendas'], ['registros', 'Registros'], ['param', 'Parâmetros'], ['base', 'Base'], ['resumo', 'Resumos e relatórios'], ['ret', 'Retenção do diretor'], ['cad', 'Cadastros'], ['backup', 'Backup']];
+const TABS = [['painel', 'Painel'], ['vendas', 'Importar vendas'], ['registros', 'Registros'], ['param', 'Parâmetros'], ['base', 'Base'], ['resumo', 'Resumos e relatórios'], ['flex', 'Flexibilização'], ['ret', 'Retenção do diretor'], ['cad', 'Cadastros'], ['backup', 'Backup']];
 
 function render() {
   const app = document.getElementById('app');
@@ -448,7 +457,7 @@ function render() {
   const closed = !!S.fech[S.comp];
   const opts = months().map(m => `<option value="${m}" ${m === S.comp ? 'selected' : ''}>${compLabel(m)}${S.fech[m] ? ' (fechado)' : ''}</option>`).join('');
   let body = '';
-  try { body = ({ painel, vendas: tabVendas, registros: tabRegistros, param: tabParam, base: tabBase, resumo: tabResumo, ret: tabRet, cad: tabCad, backup: tabBackup })[S.tab](); }
+  try { body = ({ painel, vendas: tabVendas, registros: tabRegistros, param: tabParam, base: tabBase, resumo: tabResumo, flex: tabFlex, ret: tabRet, cad: tabCad, backup: tabBackup })[S.tab](); }
   catch (e) { body = `<div class="msg err">Erro ao montar a tela: ${esc(e.message)}</div>`; console.error(e); }
   const fl = S.flash ? `<div class="msg ${S.flash.t}"><div>${S.flash.m}</div><button class="btn sm" data-act="flashOff">Fechar</button></div>` : '';
   app.innerHTML = `
@@ -517,6 +526,9 @@ function tipoSel(v, c, lock) {
   const man = v.tipo_man === 'Interno' || v.tipo_man === 'Imobiliária';
   return `<select data-chg="venda" data-id="${v.id}" data-f="tipo_man" ${lock ? 'disabled' : ''} title="${man ? 'Tipo informado manualmente' : 'Tipo vindo do cadastro do corretor. Escolha para sobrepor.'}" style="${man ? 'border-color:#7a2fb3;background:#f6eefc;' : ''}${!man && c.tipo === 'A CADASTRAR' ? 'border-color:#c0392b;' : ''}"><option value="">${man ? 'Automático' : esc(c.tipo)}</option>${['Interno', 'Imobiliária'].map(t => `<option value="${t}" ${v.tipo_man === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
 }
+function flexSel(v, lock) {
+  return `<select data-chg="venda" data-id="${v.id}" data-f="flex" ${lock ? 'disabled' : ''} title="Flexibilização: Pendente retém o pagamento de corretor, coordenador e diretor até virar OK" style="${v.flex === 'Pendente' ? 'border-color:#c0392b;background:#fdecea;' : (v.flex === 'OK' ? 'border-color:#2e7d32;background:#eaf6ec;' : '')}"><option value="">Sem flex.</option><option value="Pendente" ${v.flex === 'Pendente' ? 'selected' : ''}>Pendente</option><option value="OK" ${v.flex === 'OK' ? 'selected' : ''}>OK</option></select>`;
+}
 function tabVendas() {
   const closed = !!S.fech[S.comp];
   const nImp = closed ? 0 : S.vendas.filter(v => v.comp === S.comp && v.origem === 'Importação' && !v.fechado_em).length;
@@ -526,9 +538,9 @@ function tabVendas() {
     const sumAg = L.reduce((s, x) => s + (x.v.sit === 'Cancelado' ? 0 : x.c.agora), 0);
     return `<div class="card"><h2>Vendas importadas em ${compLabel(S.comp)} (${L.length})</h2><p class="muted small">Confira o que foi gravado e ajuste aqui. Digite um percentual nos campos de % (ex.: 2,5) para sobrepor o automático; apague para voltar ao automático. O botão Editar abre todos os campos da venda. Clique no título de uma coluna para ordenar.</p>
     <div class="row" style="margin-bottom:8px"><button class="btn primary" data-act="recalcular">Recalcular comissões de ${compLabel(S.comp)}</button></div>
-    <div class="tbl" style="max-height:560px"><table><thead><tr><th data-act="noop"></th><th>PV</th><th>Empreendimento</th><th>QD/LOTE ou BLOCO/UNID.</th><th>Cliente</th><th>CPF</th><th>Corretor</th><th>Tipo</th><th>Registro</th><th class="n">VV Original</th><th class="n">% com.</th><th class="n">Comissão</th><th class="n">% ato</th><th class="n">% s/ registro</th><th class="n">A pagar agora</th><th class="n">Pendente</th><th>Alerta</th></tr></thead><tbody>
-    ${L.map(({ v, c }) => { const lock = !!v.fechado_em && v.origem !== 'Histórico'; return `<tr style="${v.sit === 'Cancelado' ? 'opacity:.5' : ''}"><td>${lock ? '' : `<button class="btn sm" data-act="editVenda" data-v="${v.id}">Editar</button>`}</td><td>${esc(v.pv)}</td><td>${esc(v.emp)}</td><td>${esc(unidTxt(v))}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td><td>${tipoSel(v, c, lock)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td>${c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : ''}</td></tr>`; }).join('')}
-    <tr class="tot"><td></td><td colspan="13">Total a pagar agora (sem cancelados)</td><td class="n">${num(sumAg)}</td><td></td><td></td></tr></tbody></table></div></div>`;
+    <div class="tbl" style="max-height:560px"><table><thead><tr><th data-act="noop"></th><th>PV</th><th>Empreendimento</th><th>QD/LOTE ou BLOCO/UNID.</th><th>Cliente</th><th>CPF</th><th>Corretor</th><th>Tipo</th><th>Flexib.</th><th>Registro</th><th class="n">VV Original</th><th class="n">% com.</th><th class="n">Comissão</th><th class="n">% ato</th><th class="n">% s/ registro</th><th class="n">A pagar agora</th><th class="n">Pendente</th><th>Alerta</th></tr></thead><tbody>
+    ${L.map(({ v, c }) => { const lock = !!v.fechado_em && v.origem !== 'Histórico'; return `<tr style="${v.sit === 'Cancelado' ? 'opacity:.5' : ''}"><td>${lock ? '' : `<button class="btn sm" data-act="editVenda" data-v="${v.id}">Editar</button>`}</td><td>${esc(v.pv)}</td><td>${esc(v.emp)}</td><td>${esc(unidTxt(v))}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td><td>${tipoSel(v, c, lock)}</td><td>${flexSel(v, lock)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td>${c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : ''}</td></tr>`; }).join('')}
+    <tr class="tot"><td></td><td colspan="14">Total a pagar agora (sem cancelados)</td><td class="n">${num(sumAg)}</td><td></td><td></td></tr></tbody></table></div></div>`;
   })() : '';
   const pv = S.prevV;
   let prev = '';
@@ -742,7 +754,7 @@ function tabBase() {
     const al = c.alerta ? `<span class="pill ${c.alerta === 'Contrato não registrado' ? 'mut' : 'warn'}">${esc(c.alerta)}</span>` : '';
     return `<tr><td>${lock ? '' : `<button class="btn sm" data-act="editVenda" data-v="${v.id}">Editar</button>`}</td><td>${esc(v.pv)}</td><td>${compLabel(v.comp)}</td><td>${esc(v.emp)}</td><td>${esc(unidTxt(v))}</td><td>${esc(v.tip || '')}</td><td>${esc(v.cliente)}</td><td>${esc(v.cpf || '')}</td><td>${esc(v.corretor)}</td>
     <td><input type="text" data-chg="venda" data-id="${v.id}" data-f="imobiliaria" value="${esc(v.imobiliaria || '')}" ${lock ? 'disabled' : ''} style="width:170px" placeholder="${c.alerta === 'Informar imobiliária' ? 'Informar' : ''}"></td>
-    <td>${tipoSel(v, c, lock)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.prem)}</td><td>${al}</td>
+    <td>${tipoSel(v, c, lock)}</td><td>${flexSel(v, lock)}</td><td>${esc(c.reg)}</td><td class="n">${num(v.j)}</td><td class="n">${manIn(v, 's_pct', c.pct, lock)}</td><td class="n">${num(c.com)}</td><td class="n">${manIn(v, 's_ato', c.atoPct, lock)}</td><td class="n">${c.reg === 'Não' ? manIn(v, 's_pnr', c.pctnr, lock) : ''}</td><td class="n">${num(c.agora)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.prem)}</td><td>${al}</td>
     <td><select data-chg="venda" data-id="${v.id}" data-f="sit" ${lock ? 'disabled' : ''}>${['Ativo', 'Cancelado'].map(s => `<option ${v.sit === s ? 'selected' : ''}>${s}</option>`).join('')}</select></td></tr>`;
   };
   const arr = k => f.sk === k ? (f.sd > 0 ? ' ▲' : ' ▼') : '';
@@ -753,9 +765,24 @@ function tabBase() {
       <label><input type="checkbox" data-chg="bf" data-f="soPend" ${f.soPend ? 'checked' : ''}> Só com alerta</label>
       <span class="muted small">${items.length} linha(s)</span></div>
     <p class="muted small">Informe a imobiliária para os corretores que exigem (JOSÉ EDUARDO CORTEZ e JOSÉ ANTONIO GOMES). Marque Cancelado para uma venda sair do cálculo. Nas colunas % com., % ato e % s/ registro, digite um percentual (ex.: 2,5) para sobrepor o automático, útil quando a venda é de outro mês ou não há parâmetro; apague para voltar ao automático. Linhas de meses fechados ficam travadas.</p>
-    <div class="tbl" style="max-height:640px"><table><thead><tr><th data-act="noop"></th><th data-act="ordBase" data-v="pv" style="cursor:pointer">PV${arr('pv')}</th><th data-act="ordBase" data-v="comp" style="cursor:pointer">Comp.${arr('comp')}</th><th data-act="ordBase" data-v="emp" style="cursor:pointer">Empreendimento${arr('emp')}</th><th data-act="ordBase" data-v="und" style="cursor:pointer">QD/LOTE ou BLOCO/UNID.${arr('und')}</th><th data-act="ordBase" data-v="tip" style="cursor:pointer">Tipologia${arr('tip')}</th><th data-act="ordBase" data-v="cliente" style="cursor:pointer">Cliente${arr('cliente')}</th><th data-act="ordBase" data-v="cpf" style="cursor:pointer">CPF${arr('cpf')}</th><th data-act="ordBase" data-v="corretor" style="cursor:pointer">Corretor${arr('corretor')}</th><th data-act="ordBase" data-v="imob" style="cursor:pointer">Imobiliária${arr('imob')}</th><th data-act="ordBase" data-v="tipo" style="cursor:pointer">Tipo${arr('tipo')}</th><th data-act="ordBase" data-v="reg" style="cursor:pointer">Registro${arr('reg')}</th><th class="n" data-act="ordBase" data-v="j" style="cursor:pointer">VV Original${arr('j')}</th><th class="n" data-act="ordBase" data-v="pct" style="cursor:pointer">% com.${arr('pct')}</th><th class="n" data-act="ordBase" data-v="com" style="cursor:pointer">Comissão${arr('com')}</th><th class="n" data-act="ordBase" data-v="ato" style="cursor:pointer">% ato${arr('ato')}</th><th class="n" data-act="ordBase" data-v="pnr" style="cursor:pointer">% s/ registro${arr('pnr')}</th><th class="n" data-act="ordBase" data-v="agora" style="cursor:pointer">A pagar agora${arr('agora')}</th><th class="n" data-act="ordBase" data-v="pend" style="cursor:pointer">Pendente${arr('pend')}</th><th class="n" data-act="ordBase" data-v="prem" style="cursor:pointer">Prêmio${arr('prem')}</th><th data-act="ordBase" data-v="alerta" style="cursor:pointer">Alerta${arr('alerta')}</th><th data-act="ordBase" data-v="sit" style="cursor:pointer">Situação${arr('sit')}</th></tr></thead><tbody>
-    ${show.map(rowHtml).join('') || '<tr><td colspan="22" class="muted">Nada para mostrar.</td></tr>'}</tbody></table></div>
+    <div class="tbl" style="max-height:640px"><table><thead><tr><th data-act="noop"></th><th data-act="ordBase" data-v="pv" style="cursor:pointer">PV${arr('pv')}</th><th data-act="ordBase" data-v="comp" style="cursor:pointer">Comp.${arr('comp')}</th><th data-act="ordBase" data-v="emp" style="cursor:pointer">Empreendimento${arr('emp')}</th><th data-act="ordBase" data-v="und" style="cursor:pointer">QD/LOTE ou BLOCO/UNID.${arr('und')}</th><th data-act="ordBase" data-v="tip" style="cursor:pointer">Tipologia${arr('tip')}</th><th data-act="ordBase" data-v="cliente" style="cursor:pointer">Cliente${arr('cliente')}</th><th data-act="ordBase" data-v="cpf" style="cursor:pointer">CPF${arr('cpf')}</th><th data-act="ordBase" data-v="corretor" style="cursor:pointer">Corretor${arr('corretor')}</th><th data-act="ordBase" data-v="imob" style="cursor:pointer">Imobiliária${arr('imob')}</th><th data-act="ordBase" data-v="tipo" style="cursor:pointer">Tipo${arr('tipo')}</th><th>Flexib.</th><th data-act="ordBase" data-v="reg" style="cursor:pointer">Registro${arr('reg')}</th><th class="n" data-act="ordBase" data-v="j" style="cursor:pointer">VV Original${arr('j')}</th><th class="n" data-act="ordBase" data-v="pct" style="cursor:pointer">% com.${arr('pct')}</th><th class="n" data-act="ordBase" data-v="com" style="cursor:pointer">Comissão${arr('com')}</th><th class="n" data-act="ordBase" data-v="ato" style="cursor:pointer">% ato${arr('ato')}</th><th class="n" data-act="ordBase" data-v="pnr" style="cursor:pointer">% s/ registro${arr('pnr')}</th><th class="n" data-act="ordBase" data-v="agora" style="cursor:pointer">A pagar agora${arr('agora')}</th><th class="n" data-act="ordBase" data-v="pend" style="cursor:pointer">Pendente${arr('pend')}</th><th class="n" data-act="ordBase" data-v="prem" style="cursor:pointer">Prêmio${arr('prem')}</th><th data-act="ordBase" data-v="alerta" style="cursor:pointer">Alerta${arr('alerta')}</th><th data-act="ordBase" data-v="sit" style="cursor:pointer">Situação${arr('sit')}</th></tr></thead><tbody>
+    ${show.map(rowHtml).join('') || '<tr><td colspan="23" class="muted">Nada para mostrar.</td></tr>'}</tbody></table></div>
     ${items.length > show.length ? `<div style="margin-top:8px"><button class="btn" data-act="maisBase">Mostrar mais (${items.length - show.length} restantes)</button></div>` : ''}</div>`;
+}
+
+/* ---------- FLEXIBILIZACAO ---------- */
+function tabFlex() {
+  const todas = S.vendas.filter(v => v.flex === 'Pendente' && v.sit !== 'Cancelado').sort((x, y) => x.comp.localeCompare(y.comp) || String(x.pv).localeCompare(String(y.pv)));
+  const lin = todas.map(v => ({ v, c: ENG.calc(v) }));
+  const tot = lin.reduce((s, x) => ({ b: s.b + (x.c.pend || 0), c: s.c + (x.c.coordP || 0), d: s.d + (x.c.dirP || 0) }), { b: 0, c: 0, d: 0 });
+  const oks = S.vendas.filter(v => v.flex === 'OK' && v.sit !== 'Cancelado').length;
+  const aberto = !S.fech[S.comp];
+  return `<div class="card"><h2>Pendências de flexibilização (${lin.length})</h2>
+    <p class="muted small">Venda marcada como <b>Pendente</b> não paga nada a corretor, coordenador nem diretor, e fica nesta lista. Ao mudar para <b>OK</b>, entra no pagamento de todos: se o mês dela ainda está aberto, paga no próprio mês; se o mês já foi fechado, paga no mês aberto selecionado (${aberto ? compLabel(S.comp) : 'selecione um mês aberto'}), desde que o contrato esteja registrado. Para marcar uma venda como Pendente, use o campo Flexib. na lista de vendas, na Base ou no Editar.</p>
+    <div class="grid tiles"><div class="tile"><div class="k">Retido do corretor/imobiliária</div><div class="v">${brl(Calc.r2(tot.b))}</div></div><div class="tile"><div class="k">Retido do coordenador</div><div class="v">${brl(Calc.r2(tot.c))}</div></div><div class="tile"><div class="k">Retido do diretor</div><div class="v">${brl(Calc.r2(tot.d))}</div></div><div class="tile"><div class="k">Vendas já marcadas OK</div><div class="v">${oks}</div></div></div>
+    <div class="tbl" style="margin-top:10px;max-height:560px"><table><thead><tr><th data-act="noop"></th><th>Comp.</th><th>PV</th><th>Empreendimento</th><th>Unidade</th><th>Cliente</th><th>Beneficiário</th><th>Tipo</th><th>Registro</th><th class="n">Retido benef.</th><th class="n">Coord.</th><th class="n">Diretor</th><th>Situação do mês</th></tr></thead><tbody>
+    ${lin.map(({ v, c }) => { const fechado = !!S.fech[v.comp]; return `<tr><td><button class="btn primary sm" data-act="flexOk" data-v="${v.id}">Marcar OK</button></td><td>${compLabel(v.comp)}</td><td>${esc(v.pv)}</td><td>${esc(v.emp)}</td><td>${esc(unidTxt(v))}</td><td>${esc(v.cliente)}</td><td>${esc(c.benef)}</td><td>${esc(c.tipo)}</td><td>${esc(c.reg)}</td><td class="n">${num(c.pend)}</td><td class="n">${num(c.coordP)}</td><td class="n">${num(c.dirP)}</td><td>${fechado ? 'Mês fechado' : 'Mês aberto'}</td></tr>`; }).join('') || '<tr><td colspan="13" class="muted">Nenhuma venda pendente de flexibilização.</td></tr>'}
+    </tbody></table></div></div>`;
 }
 
 /* ---------- RETENCAO DO DIRETOR ---------- */
@@ -846,7 +873,7 @@ function secaoHtml(b, key) {
     <tr style="font-weight:bold"><td colspan="4">Total (${g.n} venda(s))</td><td style="text-align:right">${num(g.vv)}</td><td></td><td style="text-align:right">${num(g.com)}</td><td></td><td style="text-align:right">${num(g.ato)}</td><td></td><td style="text-align:right">${num(g.agora)}</td><td style="text-align:right">${num(g.pend)}</td><td style="text-align:right">${num(g.prem)}</td></tr></tbody></table>
     ${cr ? `<h3>Saldos regularizados de meses anteriores</h3><table style="width:100%;border-collapse:collapse" border="1" cellpadding="4"><thead><tr><th>PV</th><th>Competência de origem</th><th>Empreendimento</th><th>Cliente</th><th>Saldo pago agora</th></tr></thead><tbody>${cr}<tr style="font-weight:bold"><td colspan="4">Total</td><td style="text-align:right">${num(g.pendReg)}</td></tr></tbody></table>` : ''}
     <p><b>A pagar agora ${num(g.agora)} + saldo regularizado ${num(g.pendReg)} + premiação ${num(g.prem)} = Total a pagar ${brl(g.total)}</b></p>
-    <p style="color:#555;font-size:11px">Pendente ${num(g.pend)}: valor ainda não pago por falta de registro do contrato; será pago no mês em que o registro for regularizado.</p></div>`;
+    <p style="color:#555;font-size:11px">Pendente ${num(g.pend)}: valor ainda não pago por falta de registro do contrato ou por flexibilização pendente; será pago no mês em que o registro for regularizado.</p></div>`;
 }
 function docHtml(secs, titulo) {
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>body{font-family:Arial,sans-serif;font-size:12px;color:#111;margin:24px}table{font-size:11px}th{background:#f1eef4}h3{margin:14px 0 6px;font-size:13px}.rep{page-break-after:always}.rep:last-child{page-break-after:auto}@page{size:A4 landscape;margin:12mm}</style></head><body>${secs.join('')}</body></html>`;
@@ -1039,6 +1066,7 @@ document.addEventListener('click', async e => {
         ${f('evPv', 'PV', v0.pv)}${f('evEmp', 'Empreendimento', v0.emp)}${f('evBl', 'BL', v0.bl)}${f('evAp', 'AP', v0.ap)}
         ${f('evCli', 'Cliente', v0.cliente)}${f('evCpf', 'CPF', v0.cpf || '')}${f('evCor', 'Corretor', v0.corretor)}${f('evImob', 'Imobiliária', v0.imobiliaria || '')}
         <label style="display:block;font-size:12px;color:var(--muted)">Tipo (vazio = pelo cadastro do corretor)<select id="evTipo" style="width:100%;display:block"><option value="">Automático</option>${['Interno', 'Imobiliária'].map(t => `<option ${v0.tipo_man === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label><span></span>
+        <label style="display:block;font-size:12px;color:var(--muted)">Flexibilização<select id="evFlex" style="width:100%;display:block"><option value="">Sem flexibilização</option>${['Pendente', 'OK'].map(t => `<option ${v0.flex === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label><span></span>
         ${f('evVv', 'VV Original (R$)', typeof v0.j === 'number' ? v0.j.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '')}${f('evPar', 'Parcelas', v0.parcelamento)}${f('evTip', 'Tipologia', v0.tip || '')}<span></span>
         ${f('evPct', '% comissão manual (vazio = automático)', pcv(v0.s_pct))}${f('evAto', '% no ato manual (vazio = automático)', pcv(v0.s_ato))}
         ${f('evPnr', '% pago sem registro manual (vazio = automático)', pcv(v0.s_pnr))}${f('evPrem', 'Premiação manual R$ (vazio = automático)', typeof v0.s_prem === 'number' ? String(v0.s_prem).replace('.', ',') : '')}
@@ -1056,7 +1084,7 @@ document.addEventListener('click', async e => {
       S.modal = null;
       const ok = await mut('Salvando venda…', () => {
         if (!S.corr.some(x => x.nome === cor)) { S.corr.push({ nome: cor, nome_padrao: cor, tipo: null, exige: false }); S.corr.sort((p, q) => p.nome.localeCompare(q.nome)); }
-        Object.assign(v0, { pv, emp: empCanon(g('evEmp')), bl: g('evBl'), ap: g('evAp'), cliente: g('evCli'), cpf: fmtCpf(g('evCpf')) || null, corretor: cor, imobiliaria: g('evImob') || null, j: vv, vv: v0.origem === 'Manual' ? vv : v0.vv, parcelamento: g('evPar'), tip: g('evTip') || null, s_pct: pct.v == null ? null : pct.v / 100, s_ato: ato.v == null ? null : ato.v / 100, s_pnr: pnr.v == null ? null : pnr.v / 100, s_prem: prem.v, tipo_man: g('evTipo') || null });
+        Object.assign(v0, { pv, emp: empCanon(g('evEmp')), bl: g('evBl'), ap: g('evAp'), cliente: g('evCli'), cpf: fmtCpf(g('evCpf')) || null, corretor: cor, imobiliaria: g('evImob') || null, j: vv, vv: v0.origem === 'Manual' ? vv : v0.vv, parcelamento: g('evPar'), tip: g('evTip') || null, s_pct: pct.v == null ? null : pct.v / 100, s_ato: ato.v == null ? null : ato.v / 100, s_pnr: pnr.v == null ? null : pnr.v / 100, s_prem: prem.v, tipo_man: g('evTipo') || null, flex: g('evFlex') || null });
       }, ['corr', 'vendas:' + v0.comp]);
       if (ok) { S.flash = { t: 'ok', m: `Venda ${esc(pv)} atualizada.` }; render(); }
       break; }
@@ -1079,6 +1107,7 @@ document.addEventListener('click', async e => {
       if (ok) { S.flash = { t: 'ok', m: 'Pagamento de retenção registrado.' }; render(); } break; }
     case 'delPagoRet': { if (!confirm('Excluir este pagamento de retenção?')) break; const ok = await mut('Excluindo…', () => { S.ret.pagos = (S.ret.pagos || []).filter(p => String(p.id) !== String(v)); }, ['cfg']); if (ok) render(); break; }
     case 'baixaRet': { await baixar('retencao_diretor.html', docHtml([retDoc(retCalc())], 'Relatório de retenção do diretor')); break; }
+    case 'flexOk': { const v0 = S.vendas.find(x => String(x.id) === String(v)); if (!v0) break; const ok = await mut('Atualizando…', () => { v0.flex = 'OK'; }, ['vendas:' + v0.comp]); if (ok) { S.flash = { t: 'ok', m: `Venda ${esc(v0.pv)} marcada como OK. Ela entra no pagamento (corretor, coordenador e diretor) conforme o mês e o registro do contrato.` }; render(); } break; }
     case 'limparVendas': S.prevV = null; S.pasteV = ''; render(); break;
     case 'gravarVendas': await gravarVendas(); break;
     case 'analisarRegs': analisarRegs(); render(); break;

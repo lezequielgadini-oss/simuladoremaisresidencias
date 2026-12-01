@@ -264,7 +264,7 @@ let db = null;
 const S = {
   tab: 'painel', comp: null, busy: '', flash: null, modal: null,
   vendas: [], params: [], premios: [], corr: [], depara: [], regs: new Set(), regsInfo: [], modos: {}, fech: {}, fechInfo: {}, fechDocs: {}, vch: {}, rch: 0, can: true, owner: false, dbEmpty: false,
-  ret: { pct: 0, ini: '2026-11-01', pagos: [] }, cfg: { lanc: 0.8, est: 0.5, imob: 0.5 }, cfgNomes: { coord: 'JOSÉ EDUARDO CORTEZ', dir: 'CALIXTO NETO' },
+  ret: { pct: 0.0008, ini: '2026-11-01', pagos: [] }, cfg: { lanc: 0.8, est: 0.5, imob: 0.5 }, cfgNomes: { coord: 'JOSÉ EDUARDO CORTEZ', dir: 'CALIXTO NETO' },
   pasteV: '', pasteR: '', prevV: null, prevR: null,
   baseFilter: { comp: 'sel', q: '', soPend: false, lim: 150, sk: null, sd: 1 }, grupo: 'interno', verKey: null, loaded: false, loadErr: null
 };
@@ -346,7 +346,7 @@ async function loadAll() {
   if (!cfgD.exists) { S.dbEmpty = true; return false; }
   S.dbEmpty = false;
   const c = clone(cfgD.data());
-  S.cfg = c.cfg; S.cfgNomes = c.nomes; S.unid = c.unid || {}; S.ret = c.ret || { pct: 0, ini: '2026-11-01', pagos: [] }; S.ret.pagos = S.ret.pagos || [];
+  S.cfg = c.cfg; S.cfgNomes = c.nomes; S.unid = c.unid || {}; S.ret = c.ret || { pct: 0.0008, ini: '2026-11-01', pagos: [] }; S.ret.pagos = S.ret.pagos || [];
   const one = async (p, k, d) => { const x = await db.doc(p).get(); return x.exists ? clone(x.data())[k] : d; };
   S.corr = await one('corr/all', 'list', []); S.depara = await one('depara/all', 'list', []);
   S.params = await one('params/all', 'list', []); S.premios = await one('premios/all', 'list', []);
@@ -713,7 +713,12 @@ function tabParam() {
       <label>Diretor <input type="text" id="cfgDir" value="${esc(S.cfgNomes.dir)}" style="width:170px"></label>
       <button class="btn primary" data-act="saveCfg">Salvar</button></div>
     <p class="muted small">Alterar estas regras muda o cálculo dos meses abertos e das vendas sem valor manual. Meses fechados continuam congelados.</p>
-  </div>`;
+  </div>
+  <div class="card"><h2>Retenção do diretor ${esc(S.cfgNomes.dir)}</h2>
+    <p class="muted small">Percentual extra calculado sobre o VV Original de todas as vendas ativas, em todos os meses a partir da competência inicial. Não entra no relatório mensal: acumula na aba Retenção do diretor até ser pago.</p>
+    <div class="row"><label>% de retenção <input type="text" id="retPct" value="${String(+(((S.ret || {}).pct || 0) * 100).toFixed(4)).replace('.', ',')}" style="width:90px">%</label>
+    <label>A partir de <select id="retIni">${months().filter(m => m >= '2026-01-01').map(m => `<option value="${m}" ${m === (S.ret || {}).ini ? 'selected' : ''}>${compLabel(m)}</option>`).join('')}</select></label><button class="btn primary" data-act="salvarRet">Salvar retenção</button>
+    <button class="btn" data-act="tab" data-v="ret">Ver retenção acumulada</button></div></div>`;
 }
 const pNum = s => { const n = parseNum(s); return n; };
 /* ---------- BASE ---------- */
@@ -778,11 +783,9 @@ function retDoc(r) {
 }
 function tabRet() {
   const r = retCalc(), R = r.R;
-  const mopts = months().filter(m => m >= '2026-01-01').map(m => `<option value="${m}" ${m === R.ini ? 'selected' : ''}>${compLabel(m)}</option>`).join('');
   return `<div class="card"><h2>Retenção do diretor ${esc(S.cfgNomes.dir)}</h2>
-    <p class="muted small">Percentual extra do diretor, calculado sobre o VV Original de todas as vendas ativas (sem canceladas), de todos os meses a partir da competência inicial. Não entra no relatório mensal: fica acumulado aqui até ser pago. Vendas lançadas manualmente e PVs repetidos em outro mês não contam de novo.</p>
-    <div class="row"><label>% de retenção <input type="text" id="retPct" value="${String(+((R.pct || 0) * 100).toFixed(4)).replace('.', ',')}" style="width:90px"></label>
-    <label>A partir de <select id="retIni">${mopts}</select></label><button class="btn primary" data-act="salvarRet">Salvar</button></div></div>
+    <p class="muted small">Percentual de retenção: <b>${pc(R.pct || 0, 4)}</b> sobre o VV Original das vendas ativas, a partir de ${compLabel(R.ini)}. Para alterar, vá em Parâmetros. Vendas canceladas, lançadas manualmente e PVs repetidos em outro mês não contam.</p>
+    <div class="row"><button class="btn" data-act="tab" data-v="param">Alterar em Parâmetros</button></div></div>
   <div class="card"><h2>Acumulado por mês</h2>
     <div class="grid tiles"><div class="tile"><div class="k">Retenção acumulada</div><div class="v">${brl(r.total)}</div></div><div class="tile"><div class="k">Já paga</div><div class="v">${brl(r.pago)}</div></div><div class="tile"><div class="k">Saldo a pagar</div><div class="v">${brl(r.saldo)}</div></div></div>
     <div class="tbl" style="margin-top:10px"><table><thead><tr><th>Competência</th><th class="n">Vendas</th><th class="n">VV Original</th><th class="n">Retenção do mês</th><th class="n">Acumulado</th></tr></thead><tbody>${r.linhas.map(l => `<tr><td>${compLabel(l.comp)}</td><td class="n">${l.n}</td><td class="n">${num(l.vv)}</td><td class="n">${num(l.ret)}</td><td class="n">${num(l.acum)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Sem vendas a partir da competência inicial.</td></tr>'}</tbody></table></div>
